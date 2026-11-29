@@ -1,0 +1,74 @@
+"""Transforma textos lidos em linhas do killfeed."""
+
+from dataclasses import dataclass
+from statistics import median
+
+from .models import TextBox
+from .names import best_match
+
+DEFAULT_IGNORED = ["BOLSA DE ALMAS", "GUARDIÃO", "ANDADOR", "A FENDA FOI CAPTURADA!", "DEVOLVEU!"]
+_OBJECTIVE = 80.0
+
+
+@dataclass(frozen=True)
+class FeedLine:
+    killer: str
+    target: str
+    y: float
+
+
+def _has_letters(text: str) -> bool:
+    return any(c.isalpha() for c in text)
+
+
+def _looks_like_feed(text: str) -> bool:
+    """O killfeed escreve em maiúsculas; alfabetos sem caixa são aceitos."""
+    cased = [c for c in text if c.isupper() or c.islower()]
+    return not cased or sum(c.isupper() for c in cased) / len(cased) >= 0.6
+
+
+def _rows(boxes: list[TextBox]) -> list[list[TextBox]]:
+    limit = 0.6 * median(b.h for b in boxes)
+    rows: list[list[TextBox]] = []
+    for b in sorted(boxes, key=lambda b: b.y + b.h / 2):
+        centre = b.y + b.h / 2
+        if rows and abs(centre - (rows[-1][0].y + rows[-1][0].h / 2)) <= limit:
+            rows[-1].append(b)
+        else:
+            rows.append([b])
+    return [sorted(r, key=lambda b: b.x) for r in rows]
+
+
+def _merge(row: list[TextBox]) -> list[str]:
+    texts: list[str] = []
+    end = None
+    for b in row:
+        if end is not None and b.x - end < 0.6 * b.h:
+            texts[-1] += f" {b.text}"
+        else:
+            texts.append(b.text)
+        end = b.x + b.w
+    return texts
+
+
+def group_lines(boxes: list[TextBox]) -> list[FeedLine]:
+    boxes = [b for b in boxes if b.text.strip() and _looks_like_feed(b.text)]
+    if not boxes:
+        return []
+    lines = []
+    for row in _rows(boxes):
+        names = [b for b in row if _has_letters(b.text)]
+        if len(names) == 1 and row[0] is not names[0]:
+            names.insert(0, row[0])  # nickname só com números
+        texts = _merge(names)
+        if len(texts) >= 2:
+            lines.append(FeedLine(texts[0], texts[1], row[0].y))
+    return lines
+
+
+def player_kill(line: FeedLine, names: list[str], tolerance: float,
+                ignored: list[str]) -> float | None:
+    score = best_match(line.killer, names)
+    if score < tolerance or best_match(line.target, ignored) >= _OBJECTIVE:
+        return None
+    return score
