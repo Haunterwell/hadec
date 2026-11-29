@@ -44,6 +44,13 @@ def _region(text: str) -> Region:
     return region
 
 
+def _positive(text: str) -> float:
+    value = float(text)
+    if not 0 < value <= 60:
+        raise argparse.ArgumentTypeError("use um valor maior que 0 e até 60")
+    return value
+
+
 def _no_kills(result: Result) -> None:
     print("Nenhuma kill encontrada. Confira o nickname e a área com test-frame.")
     if result.common_names:
@@ -114,7 +121,7 @@ def _analyze(a: argparse.Namespace) -> int:
 def _export(a: argparse.Namespace) -> int:
     info, options, result = load_project(a.project)
     if not a.out.is_dir():
-        raise MediaError(f"A pasta de saída não existe: {a.out}")
+        raise MediaError(f"A pasta de saída não existe: {a.out}", "no_folder", folder=str(a.out))
     player = options.names[0]
     if not result.kills:
         _no_kills(result)
@@ -182,7 +189,7 @@ def _parser() -> argparse.ArgumentParser:
     q.add_argument("--ignore", action="append", default=[])
     q.add_argument("--start", type=float, default=0.0)
     q.add_argument("--end", type=float)
-    q.add_argument("--fps", type=float, default=2.0)
+    q.add_argument("--fps", type=_positive, default=2.0)
     q.add_argument("--decode", choices=["auto", "gpu", "cpu"], default="auto")
     q.set_defaults(run=_analyze)
 

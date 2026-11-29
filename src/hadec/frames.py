@@ -60,9 +60,10 @@ def _stream(cmd: list[str], w: int, h: int, name: str,
         reader.join(timeout=5)
         if code:
             detail = b"".join(errors).decode("utf-8", "replace").strip()[-300:]
-            raise MediaError(f"Falha ao decodificar {name}: {detail}")
+            raise MediaError(f"Falha ao decodificar {name}: {detail}", "decode_failed", name=name)
         if damaged.is_set():
-            raise MediaError(f"Parte de {name} está corrompida e não pôde ser lida")
+            raise MediaError(f"Parte de {name} está corrompida e não pôde ser lida",
+                             "damaged", name=name)
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -112,7 +113,23 @@ def iter_keyframes(info: VideoInfo, region: Region, start: float, end: float,
         try:
             yield start + times.get(timeout=10), image
         except queue.Empty:
-            raise MediaError(f"Sem horário de quadro em {info.path.name}") from None
+            raise MediaError(f"Sem horário de quadro em {info.path.name}", "decode_failed",
+                             name=info.path.name) from None
+
+
+def grab_frame(info: VideoInfo, time: float) -> np.ndarray:
+    x, y, w, h = _pixels(Region(0, 0, 1, 1), info)
+    cmd = _command(info, time, time + 1, False, "error", [], f"crop={w}:{h}:{x}:{y}",
+                   ["-frames:v", "1"])
+    frames = _stream(cmd, w, h, info.path.name)
+    try:
+        image = next(frames, None)
+    finally:
+        frames.close()
+    if image is None:
+        raise MediaError(f"Não há imagem nesse instante de {info.path.name}", "decode_failed",
+                         name=info.path.name)
+    return image
 
 
 def changed(previous: np.ndarray | None, current: np.ndarray) -> bool:

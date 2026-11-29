@@ -1,12 +1,15 @@
 """Calcula os intervalos dos cortes e os nomes dos arquivos."""
 
 import re
+import string
 from dataclasses import dataclass
 from pathlib import Path
 
 from .models import Kill
 
 MAX_SECONDS = 60.0
+DEFAULT_PATTERN = "{jogador}_{n}_{tempo}_{vitima}"
+_FIELDS = {"jogador", "n", "tempo", "vitima"}
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"{n}{i}" for n in ("COM", "LPT") for i in range(1, 10))}
 
 
@@ -39,16 +42,32 @@ def merge_cuts(cuts: list[Cut]) -> list[Cut]:
     return merged
 
 
-def _safe(text: str) -> str:
-    text = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", text).strip(" .")[:50].strip(" .")
+def _safe(text: str, limit: int = 50) -> str:
+    text = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", text).strip(" .")[:limit].strip(" .")
     return f"{text}_" if text.upper() in _RESERVED else text
 
 
-def clip_name(player: str, index: int, cut: Cut) -> str:
+def valid_pattern(pattern: str) -> bool:
+    try:
+        parts = list(string.Formatter().parse(pattern))
+    except ValueError:
+        return False
+    names = {name for _, name, _, _ in parts if name is not None}
+    plain = all(not spec and not conversion for _, name, spec, conversion in parts
+                if name is not None)
+    return plain and "n" in names and names <= _FIELDS
+
+
+def clip_name(player: str, index: int, cut: Cut, pattern: str = DEFAULT_PATTERN) -> str:
     seconds = int(cut.kills[0].time)
     clock = f"{seconds // 3600:02}h{seconds // 60 % 60:02}m{seconds % 60:02}s"
-    what = _safe(cut.kills[0].target) if len(cut.kills) == 1 else f"{len(cut.kills)}kills"
-    return f"{_safe(player) or 'jogador'}_{index:02}_{clock}_{what or 'kill'}.mp4"
+    if len(cut.kills) > 1:
+        what = f"{len(cut.kills)}kills"
+    else:
+        what = _safe(cut.kills[0].target) or ("kill" if cut.kills[0].target else "manual")
+    name = (pattern if valid_pattern(pattern) else DEFAULT_PATTERN).format(
+        jogador=_safe(player) or "jogador", n=f"{index:02}", tempo=clock, vitima=what)
+    return f"{_safe(name, 150)}.mp4"
 
 
 def joined_name(player: str) -> str:

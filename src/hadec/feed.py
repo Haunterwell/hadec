@@ -63,6 +63,8 @@ def group_lines(boxes: list[TextBox]) -> list[FeedLine]:
         names = [b for b in row if _has_letters(b.text)]
         if len(names) == 1 and row[0] is not names[0]:
             names.insert(0, row[0])  # nickname só com números
+        elif len(names) == 1 and len(row) > 1:
+            names.append(row[1])  # alvo ilegível ou só com números
         texts = _merge(names)
         if len(texts) >= 2:
             lines.append(FeedLine(texts[0], texts[1], row[0].y))

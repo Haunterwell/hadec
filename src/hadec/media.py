@@ -7,14 +7,20 @@ import subprocess
 from fractions import Fraction
 from pathlib import Path
 
-from .models import VideoInfo
+from .models import Notice, VideoInfo
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _VENDOR = Path(__file__).parents[2] / "vendor" / "ffmpeg" / "bin"
 
 
 class MediaError(Exception):
-    pass
+    def __init__(self, message: str, code: str = "error", **params):
+        super().__init__(message)
+        self.code = code
+        self.params = params
+
+    def notice(self) -> Notice:
+        return Notice(self.code, str(self), self.params)
 
 
 def find_tool(name: str) -> Path:
@@ -25,7 +31,7 @@ def find_tool(name: str) -> Path:
             return folder / exe
     found = shutil.which(name)
     if not found:
-        raise MediaError(f"{name} não foi encontrado")
+        raise MediaError(f"{name} não foi encontrado", "tool_missing", name=name)
     return Path(found)
 
 
@@ -34,12 +40,13 @@ def ffprobe_json(path: Path, *args: str) -> dict:
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
                        errors="replace", creationflags=NO_WINDOW)
     if r.returncode:
-        raise MediaError(f"Não foi possível ler {path.name}: {r.stderr.strip()[-300:]}")
+        raise MediaError(f"Não foi possível ler {path.name}: {r.stderr.strip()[-300:]}",
+                         "unreadable", name=path.name)
     return json.loads(r.stdout)
 
 
 def probe(path: Path) -> VideoInfo:
-    path = Path(path)
+    path = Path(path).absolute()
     data = ffprobe_json(path, "-show_streams", "-show_format")
     streams = data.get("streams", [])
     video = next((s for s in streams if s.get("codec_type") == "video"), None)
@@ -51,7 +58,7 @@ def probe(path: Path) -> VideoInfo:
             audio["codec_name"] if audio else None,
         )
     except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
-        raise MediaError(f"{path.name} não é um vídeo válido") from e
+        raise MediaError(f"{path.name} não é um vídeo válido", "not_video", name=path.name) from e
 
 
 def keyframe_at_or_before(path: Path, time: float) -> float:

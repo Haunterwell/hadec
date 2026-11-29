@@ -7,9 +7,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .cuts import Cut, clip_name, free_path, joined_name, merge_cuts
+from .cuts import DEFAULT_PATTERN, Cut, clip_name, free_path, joined_name, merge_cuts
 from .media import NO_WINDOW, MediaError, find_tool, keyframe_at_or_before, probe
-from .models import VideoInfo
+from .models import Notice, VideoInfo
 
 _TAIL = 0.05
 
@@ -17,8 +17,8 @@ _TAIL = 0.05
 @dataclass
 class ExportReport:
     files: list[Path] = field(default_factory=list)
-    failures: list[tuple[str, str]] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)
+    failures: list[tuple[str, Notice]] = field(default_factory=list)
+    warnings: list[Notice] = field(default_factory=list)
 
 
 def real_start(info: VideoInfo, cut: Cut) -> float:
@@ -29,7 +29,8 @@ def _run(args: list[str]) -> None:
     cmd = [str(find_tool("ffmpeg")), "-v", "error", "-nostdin", "-y", *args]
     r = subprocess.run(cmd, capture_output=True, creationflags=NO_WINDOW)
     if r.returncode:
-        raise MediaError(r.stderr.decode("utf-8", "replace").strip()[-300:] or "falha no FFmpeg")
+        raise MediaError(r.stderr.decode("utf-8", "replace").strip()[-300:] or "falha no FFmpeg",
+                         "output_mismatch")
 
 
 def _copy(info: VideoInfo, start: float, end: float, out: Path) -> None:
@@ -51,11 +52,11 @@ def _check(info: VideoInfo, out: Path, minimum: float) -> None:
     got = probe(out)
     same = (got.vcodec, got.width, got.height) == (info.vcodec, info.width, info.height)
     if not same:
-        raise MediaError("o arquivo gerado não manteve o formato original")
+        raise MediaError("o arquivo gerado não manteve o formato original", "output_mismatch")
     if bool(got.acodec) != bool(info.acodec):
-        raise MediaError("o arquivo gerado perdeu o áudio")
+        raise MediaError("o arquivo gerado perdeu o áudio", "output_mismatch")
     if got.duration < minimum - 0.15:
-        raise MediaError("o arquivo gerado ficou menor que o trecho pedido")
+        raise MediaError("o arquivo gerado ficou menor que o trecho pedido", "output_mismatch")
 
 
 def _needed_bytes(info: VideoInfo, cuts: list[Cut], clips: bool, joined: bool) -> float:
@@ -65,28 +66,32 @@ def _needed_bytes(info: VideoInfo, cuts: list[Cut], clips: bool, joined: bool) -
 
 
 def export(info: VideoInfo, cuts: list[Cut], player: str, folder: Path, clips: bool, joined: bool,
-           progress: Callable[[float], None], cancelled: Callable[[], bool]) -> ExportReport:
+           progress: Callable[[float], None], cancelled: Callable[[], bool],
+           pattern: str = DEFAULT_PATTERN) -> ExportReport:
     folder = Path(folder)
     if not folder.is_dir():
-        raise MediaError(f"A pasta de saída não existe: {folder}")
+        raise MediaError(f"A pasta de saída não existe: {folder}", "no_folder", folder=str(folder))
     if shutil.disk_usage(folder)[2] < _needed_bytes(info, cuts, clips, joined):
-        raise MediaError("Espaço em disco insuficiente na pasta de saída")
+        raise MediaError("Espaço em disco insuficiente na pasta de saída", "disk_space")
 
     report = ExportReport()
     if abs(info.width / info.height - 16 / 9) > 0.02:
-        report.warnings.append(
-            f"O vídeo é {info.width}x{info.height}, não 16:9; a proporção original foi mantida")
+        size = f"{info.width}x{info.height}"
+        report.warnings.append(Notice(
+            "not_16_9", f"O vídeo é {size}, não 16:9; a proporção original foi mantida",
+            {"size": size}))
 
     total = max(1, (len(cuts) if clips else 0) + (1 if joined else 0))
     done = 0
     try:
-        with tempfile.TemporaryDirectory(prefix=".hadec-", dir=folder) as name:
+        with tempfile.TemporaryDirectory(prefix=".hadec-", dir=folder,
+                                         ignore_cleanup_errors=True) as name:
             temp = Path(name)
             if clips:
                 for i, cut in enumerate(cuts, 1):
                     if cancelled():
                         return report
-                    title = clip_name(player, i, cut)
+                    title = clip_name(player, i, cut, pattern)
                     try:
                         start = real_start(info, cut)
                         part = temp / "corte.mp4"
@@ -96,38 +101,50 @@ def export(info: VideoInfo, cuts: list[Cut], player: str, folder: Path, clips: b
                         part.rename(target)
                         report.files.append(target)
                     except (MediaError, OSError) as e:
-                        report.failures.append((title, str(e)))
+                        report.failures.append((title, _notice(e)))
                     done += 1
                     progress(done / total)
             if joined and cuts and not cancelled():
                 title = joined_name(player)
                 try:
-                    target = _export_joined(info, cuts, temp, folder / title, cancelled)
+                    target = _export_joined(info, cuts, temp, folder / title, cancelled, report)
                     if target:
                         report.files.append(target)
                 except (MediaError, OSError) as e:
-                    report.failures.append((title, str(e)))
+                    report.failures.append((title, _notice(e)))
                 progress(1.0)
     except PermissionError as e:
-        raise MediaError(f"Sem permissão para gravar em {folder}") from e
+        raise MediaError(f"Sem permissão para gravar em {folder}", "no_permission",
+                         folder=str(folder)) from e
     return report
 
 
+def _notice(e: Exception) -> Notice:
+    return e.notice() if isinstance(e, MediaError) else Notice("internal", str(e), {"detail": str(e)})
+
+
 def _export_joined(info: VideoInfo, cuts: list[Cut], temp: Path, wanted: Path,
-                   cancelled: Callable[[], bool]) -> Path | None:
+                   cancelled: Callable[[], bool], report: ExportReport) -> Path | None:
     # o quadro-chave pode recuar o início e fazer dois cortes se encontrarem
     spans = merge_cuts([Cut(real_start(info, c), c.end, c.kills) for c in cuts])
-    parts = []
+    parts, seconds = [], 0.0
     for i, span in enumerate(spans):
         if cancelled():
             return None
         part = temp / f"parte{i:04}.mp4"
-        _copy(info, span.start, span.end, part)
-        _check(info, part, span.end - span.start)
+        try:
+            _copy(info, span.start, span.end, part)
+            _check(info, part, span.end - span.start)
+        except (MediaError, OSError) as e:
+            report.failures.append((f"{wanted.name} #{i + 1}", _notice(e)))
+            continue
         parts.append(part)
+        seconds += span.end - span.start
+    if not parts:
+        return None
     out = temp / "todas.mp4"
     _join(parts, temp, out)
-    _check(info, out, sum(s.end - s.start for s in spans))
+    _check(info, out, seconds)
     target = free_path(wanted)
     out.rename(target)
     return target

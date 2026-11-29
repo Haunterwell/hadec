@@ -10,8 +10,8 @@ import numpy as np
 from .feed import FeedLine, group_lines, player_kill
 from .frames import changed, gpu_works, iter_crops, iter_keyframes
 from .media import MediaError, keyframe_gap
-from .models import Kill, Region, VideoInfo
-from .names import SAME_TARGET, similarity
+from .models import Kill, Notice, Region, VideoInfo
+from .names import SAME_TARGET, STRONG, similarity
 from .tracker import Tracker
 
 KEYFRAME_LIMIT = 3.0
@@ -36,7 +36,7 @@ class Options:
 class Result:
     kills: list[Kill]
     completed: bool
-    warnings: list[str]
+    warnings: list[Notice]
     common_names: list[str]
 
 
@@ -57,7 +57,8 @@ def default_source(info: VideoInfo, options: Options,
                                       options.fps, gpu):
             yield last, image
     if options.end - last > SILENT_END:
-        raise MediaError("O vídeo terminou antes do esperado; o arquivo pode estar incompleto")
+        raise MediaError("O vídeo terminou antes do esperado; o arquivo pode estar incompleto",
+                         "truncated", name=info.path.name)
 
 
 def _player_lines(lines: list[FeedLine], options: Options) -> list[tuple[str, str, float]]:
@@ -65,6 +66,8 @@ def _player_lines(lines: list[FeedLine], options: Options) -> list[tuple[str, st
     for line in lines:
         score = player_kill(line, options.names, options.tolerance, options.ignored)
         if score is not None:
+            if not any(c.isalpha() for c in line.target):
+                score = min(score, STRONG - 1)  # alvo ilegível nunca é confirmado
             seen.append((line.killer, line.target, score))
     return seen
 
@@ -86,7 +89,7 @@ def _refine(info: VideoInfo, options: Options, reader, kill: Kill, before: float
             lines = _player_lines(group_lines(reader.read(image)), options)
             if any(is_this(target) for _, target, _ in lines):
                 return replace(kill, time=time)
-    except MediaError:
+    except Exception:  # sem o ajuste, vale o horário da amostra
         pass
     finally:
         close = getattr(crops, "close", None)
@@ -99,11 +102,11 @@ def analyze(info: VideoInfo, options: Options, reader, progress: Callable[[float
             cancelled: Callable[[], bool], source=None, refine: bool = True) -> Result:
     gpu = options.decode == "gpu"
     if gpu and not gpu_works(info):
-        raise MediaError("A GPU não conseguiu decodificar este vídeo")
+        raise MediaError("A GPU não conseguiu decodificar este vídeo", "gpu_failed")
 
     tracker = Tracker()
     killers: Counter[str] = Counter()
-    warnings: list[str] = []
+    warnings: list[Notice] = []
     times: list[float] = []
     completed = True
     previous = None
@@ -123,7 +126,10 @@ def analyze(info: VideoInfo, options: Options, reader, progress: Callable[[float
             progress(min(1.0, max(0.0, (time - options.start) / length)))
     except MediaError as e:
         completed = False
-        warnings.append(str(e))
+        warnings.append(e.notice())
+    except Exception as e:  # o que já foi achado não pode se perder
+        completed = False
+        warnings.append(Notice("internal", f"Erro inesperado: {e}", {"detail": str(e)}))
     finally:
         close = getattr(frames, "close", None)
         if close:

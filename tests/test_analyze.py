@@ -143,7 +143,7 @@ def test_project_roundtrip(tmp_path):
     p = tmp_path / "análise.json"
     save_project(p, INFO, options(), r)
     assert load_project(p) == (INFO, options(), r)
-    assert '"version": 1' in p.read_text(encoding="utf-8")
+    assert '"version": 2' in p.read_text(encoding="utf-8")
 
 
 def test_project_invalid(tmp_path):

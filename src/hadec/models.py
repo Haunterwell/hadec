@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -31,6 +31,18 @@ class TextBox:
     w: float
     h: float
     score: float
+
+
+@dataclass(frozen=True)
+class Notice:
+    """Aviso ou falha: o código permite traduzir, a mensagem é o texto em português."""
+
+    code: str
+    message: str
+    params: dict = field(default_factory=dict)
+
+    def __str__(self) -> str:
+        return self.message
 
 
 @dataclass(frozen=True)

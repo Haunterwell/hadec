@@ -118,7 +118,7 @@ def test_one_failure_continues(sample_video, tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "_copy", flaky)
     o = tmp_path / "o"
     r = go(sample_video(), [cut(2, 5), cut(14, 18)], o)
-    assert len(r.files) == 1 and len(r.failures) == 1 and "falhou" in r.failures[0][1]
+    assert len(r.files) == 1 and len(r.failures) == 1 and "falhou" in str(r.failures[0][1])
     assert [p.name for p in o.iterdir()] == [r.files[0].name]
 
 
