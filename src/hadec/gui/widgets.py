@@ -2,8 +2,9 @@
 
 import cv2
 import numpy as np
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPixmap, QValidator
-from PySide6.QtWidgets import QDoubleSpinBox
+from PySide6.QtWidgets import QComboBox, QDoubleSpinBox
 
 from ..cuts import MAX_SECONDS
 
@@ -24,7 +25,29 @@ def _seconds(text: str) -> float:
     return total
 
 
-class TimeSpin(QDoubleSpinBox):
+class _Calm:
+    """Rolar a página não pode mudar um campo que não está em uso."""
+
+    def wheelEvent(self, event) -> None:
+        if self.hasFocus():
+            super().wheelEvent(event)
+        else:
+            event.ignore()
+
+
+class CalmSpin(_Calm, QDoubleSpinBox):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+
+class CalmCombo(_Calm, QComboBox):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+
+class TimeSpin(CalmSpin):
     """Horário no formato h:mm:ss; aceita também mm:ss ou só segundos."""
 
     def __init__(self, maximum: float = 0.0, parent=None):
@@ -58,9 +81,9 @@ class TimeSpin(QDoubleSpinBox):
             return clock(self.value())
 
 
-def seconds_spin(value: float = 0.0) -> QDoubleSpinBox:
+def seconds_spin(value: float = 0.0) -> CalmSpin:
     """Segundos antes/depois: 0 a 60 em passos de 0,5."""
-    spin = QDoubleSpinBox()
+    spin = CalmSpin()
     spin.setRange(0, MAX_SECONDS)
     spin.setSingleStep(0.5)
     spin.setDecimals(1)

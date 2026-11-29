@@ -159,6 +159,38 @@ _BOTH = {
                              "The output folder is not available. Choose another"),
     "export.close_running": ("Há uma exportação em andamento. Cancelar e fechar?",
                              "An export is running. Cancel it and close?"),
+    # revisão
+    "menu.open_analysis": ("Abrir análise anterior…", "Open previous analysis…"),
+    "main.analysis_files": ("Análises do HADEC", "HADEC analyses"),
+    "main.find_video": ("A VOD desta análise não foi encontrada. Escolha onde ela está",
+                        "The VOD of this analysis was not found. Choose where it is"),
+    "review.title": ("Escolher kills", "Choose kills"),
+    "review.cut": ("Cortar", "Cut"),
+    "review.time": ("Horário", "Time"),
+    "review.who": ("Kill", "Kill"),
+    "review.sure": ("Confiança", "Confidence"),
+    "review.real": ("Início real", "Real start"),
+    "review.real_hint": ("O corte começa no quadro-chave anterior ao início pedido, para não perder "
+                         "qualidade.",
+                         "The cut starts at the keyframe before the requested start, so no quality is "
+                         "lost."),
+    "review.confirmed": ("Confirmada ({score}%)", "Confirmed ({score}%)"),
+    "review.doubtful": ("Duvidosa ({score}%)", "Doubtful ({score}%)"),
+    "review.manual": ("Adicionada à mão", "Added by hand"),
+    "review.manual_who": ("Kill manual", "Manual kill"),
+    "review.add": ("Adicionar kill aqui", "Add kill here"),
+    "review.remove": ("Remover", "Remove"),
+    "review.mark_all": ("Marcar todas", "Mark all"),
+    "review.mark_none": ("Desmarcar todas", "Unmark all"),
+    "review.export": ("Exportar marcadas", "Export marked"),
+    "review.total": ("Marcadas: {kills}, {clips}", "Marked: {kills}, {clips}"),
+    "review.no_play": ("Este vídeo não pôde ser reproduzido aqui. A lista e a exportação continuam "
+                       "funcionando.",
+                       "This video could not be played here. The list and the export still work."),
+    "review.position": ("Posição no vídeo", "Position in the video"),
+    "review.volume": ("Volume", "Volume"),
+    "review.play": ("Reproduzir", "Play"),
+    "review.pause": ("Pausar", "Pause"),
 }
 
 TEXTS = {"pt": {k: v[0] for k, v in _BOTH.items()}, "en": {k: v[1] for k, v in _BOTH.items()}}

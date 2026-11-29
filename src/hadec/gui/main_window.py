@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog,
                                QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel,
                                QLineEdit, QMainWindow, QProgressBar, QPushButton,
                                QScrollArea, QVBoxLayout, QWidget)
@@ -24,7 +24,8 @@ from . import dialogs
 from .dialogs import TITLE
 from .region_dialog import RegionDialog
 from .result_dialog import ExportDialog, ResultDialog, no_kills_text
-from .widgets import TimeSpin, clock, seconds_spin
+from .review import ReviewWindow
+from .widgets import CalmCombo, CalmSpin, TimeSpin, clock, seconds_spin
 from .worker import Jobs, Worker
 
 
@@ -52,7 +53,7 @@ class SharedReader:
 
 
 def combo(options: list[tuple[str, object]], name: str) -> QComboBox:
-    box = QComboBox()
+    box = CalmCombo()
     for text, data in options:
         box.addItem(text, data)
     box.setAccessibleName(name)
@@ -154,9 +155,12 @@ class MainWindow(QMainWindow):
         self.open_action = QAction(tr("menu.open_video"), self)
         self.open_action.setShortcut(QKeySequence.StandardKey.Open)
         self.open_action.triggered.connect(self.choose_video)
+        self.analysis_action = QAction(tr("menu.open_analysis"), self)
+        self.analysis_action.triggered.connect(self.choose_analysis)
         self.quit_action = QAction(tr("menu.quit"), self)
         self.quit_action.triggered.connect(self.close)
         menu.addAction(self.open_action)
+        menu.addAction(self.analysis_action)
         menu.addSeparator()
         menu.addAction(self.quit_action)
 
@@ -199,7 +203,7 @@ class MainWindow(QMainWindow):
 
     def _player_group(self) -> QGroupBox:
         group = QGroupBox(tr("main.player"))
-        self.profile = QComboBox()
+        self.profile = CalmCombo()
         self.profile.setAccessibleName(tr("main.profile"))
         self.profile.currentIndexChanged.connect(self._profile_chosen)
         profile = QHBoxLayout()
@@ -207,7 +211,7 @@ class MainWindow(QMainWindow):
         profile.addWidget(self._button(tr("main.save_profile"), self.save_profile))
         self.nickname, self.aliases = QLineEdit(), QLineEdit()
         self.aliases.setPlaceholderText(tr("main.aliases_hint"))
-        self.tolerance = QDoubleSpinBox()
+        self.tolerance = CalmSpin()
         self.tolerance.setRange(50, 100)
         self.tolerance.setDecimals(0)
         self.tolerance.setToolTip(tr("main.tolerance_hint"))
@@ -406,6 +410,47 @@ class MainWindow(QMainWindow):
         self.load()
         self.save_settings()
 
+    # --- análise anterior ---
+
+    def choose_analysis(self) -> None:
+        folder = store.data_folder() / "analises"
+        path, _ = QFileDialog.getOpenFileName(self, tr("menu.open_analysis"), str(folder),
+                                              f"{tr('main.analysis_files')} (*.json)")
+        if path:
+            self.open_analysis(Path(path))
+
+    def open_analysis(self, path: Path) -> None:
+        settings = replace(self.session.settings, last_profile=None)
+        try:
+            self.session = Session.open(path, settings)
+        except MediaError as e:
+            self.show_error(notice(e.notice()))
+            return
+        self._test_time = None
+        self.ensure_video()
+        self.load()
+        if self.session.result.kills and not self.session.video_missing():
+            self.show_result()
+
+    def ensure_video(self) -> bool:
+        """Se a VOD mudou de lugar, pergunta onde ela está, sem perder as kills."""
+        while self.session.video_missing():
+            path = self.ask_video()
+            if path is None:
+                return False
+            try:
+                self.session.relocate(probe(path))
+            except MediaError as e:
+                self.show_error(notice(e.notice()))
+            else:
+                self.keep_session()
+        return True
+
+    def ask_video(self) -> Path | None:
+        path, _ = QFileDialog.getOpenFileName(self, tr("main.find_video"), "",
+                                              f"{tr('main.videos')} (*.mp4);;* (*)")
+        return Path(path) if path else None
+
     # --- perfis ---
 
     def _profile_chosen(self, *_) -> None:
@@ -514,9 +559,14 @@ class MainWindow(QMainWindow):
         return dialog.choice
 
     def review(self) -> None:
-        pass
+        if self.ensure_video():
+            ReviewWindow(self.session, self.run_export, None, self).exec()
+            self.keep_session()
+            self.load()
 
     def run_export(self, items: list[Item]) -> None:
+        if not self.ensure_video():
+            return
         dialog = ExportDialog(self.session, items, self)
         if dialog.start():
             dialog.exec()

@@ -29,3 +29,13 @@ def test_bad_text_keeps_value(qtbot):
     t.lineEdit().setText("5:00")  # além do fim
     t.interpretText()
     assert t.value() <= 100
+
+
+def test_wheel_does_not_give_focus(qtbot):
+    from PySide6.QtCore import Qt
+
+    from hadec.gui.widgets import CalmCombo, CalmSpin
+    for make in (CalmCombo, CalmSpin, TimeSpin):
+        w = make()
+        qtbot.addWidget(w)
+        assert w.focusPolicy() == Qt.FocusPolicy.StrongFocus
