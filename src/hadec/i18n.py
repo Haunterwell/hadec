@@ -129,10 +129,10 @@ _BOTH = {
     "main.close_running": ("Há uma análise em andamento. Cancelar e fechar?",
                            "An analysis is running. Cancel it and close?"),
     "main.not_saved": ("Não foi possível salvar: {detail}", "Could not save: {detail}"),
-    "main.settings_restored": ("O arquivo de configurações estava inválido. Os padrões foram "
-                               "restaurados e o arquivo antigo foi guardado como cópia.",
-                               "The settings file was invalid. Defaults were restored and the old "
-                               "file was kept as a copy."),
+    "main.settings_restored": ("Parte do arquivo de configurações era inválida e foi trocada pelos "
+                               "padrões. O arquivo antigo foi guardado como cópia.",
+                               "Part of the settings file was invalid and was replaced by the "
+                               "defaults. The old file was kept as a copy."),
     # pergunta e exportação
     "common.close": ("Fechar", "Close"),
     "file.one": ("{n} arquivo criado", "{n} file created"),
@@ -230,6 +230,22 @@ _BOTH = {
     "settings.restore": ("Restaurar padrões", "Restore defaults"),
     "settings.restore_ask": ("Restaurar todas as configurações para os padrões? Os perfis são mantidos.",
                              "Restore all settings to the defaults? Profiles are kept."),
+    # proteção do trabalho feito
+    "main.replace_edited": ("A análise atual tem ajustes feitos à mão. Analisar de novo e "
+                            "substituí-los?",
+                            "The current analysis has manual changes. Analyze again and replace them?"),
+    "main.replace_partial": ("A nova análise não terminou e achou {new}. Substituir o resultado "
+                             "anterior, com {old}?",
+                             "The new analysis did not finish and found {new}. Replace the previous "
+                             "result, with {old}?"),
+    "result.add_by_hand": ("Deseja adicionar kills à mão?", "Add kills by hand?"),
+    "main.settings_unreadable": ("O arquivo de configurações não pôde ser lido. O HADEC vai usar os "
+                                 "padrões e não gravará mudanças nas configurações desta vez.",
+                                 "The settings file could not be read. HADEC will use the defaults and "
+                                 "will not save settings changes this time."),
+    "main.already_open": ("O HADEC já está aberto.", "HADEC is already open."),
+    "main.unexpected": ("Erro inesperado: {detail}\n\nOs detalhes estão em {file}",
+                        "Unexpected error: {detail}\n\nDetails are in {file}"),
 }
 
 TEXTS = {"pt": {k: v[0] for k, v in _BOTH.items()}, "en": {k: v[1] for k, v in _BOTH.items()}}

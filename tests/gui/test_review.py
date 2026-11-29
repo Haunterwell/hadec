@@ -25,7 +25,7 @@ class FakePlayer(QWidget):
         super().__init__()
         self.at, self.seeks, self.loaded, self.paused, self.stopped = 0.0, [], None, 0, False
 
-    def load(self, path):
+    def load(self, path, duration):
         self.loaded = path
 
     def seek(self, seconds):
@@ -201,7 +201,7 @@ def test_player_seeks_before_loading(qtbot, sample_video):
     p = Player()
     qtbot.addWidget(p)
     p.show()
-    p.load(sample_video())
+    p.load(sample_video(), 30.0)
     p.seek(12.0)
     qtbot.waitUntil(lambda: abs(p.position() - 12.0) < .2, timeout=10000)
     p.seek(20.0)
@@ -215,7 +215,7 @@ def test_player_bad_file(qtbot, tmp_path):
     p = Player()
     qtbot.addWidget(p)
     with qtbot.waitSignal(p.failed, timeout=10000):
-        p.load(bad)
+        p.load(bad, 10.0)
     p.stop()
 
 

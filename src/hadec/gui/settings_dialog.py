@@ -14,7 +14,7 @@ from ..i18n import notice, tr
 from ..media import MediaError
 from ..settings import Profile, Settings
 from . import dialogs
-from .widgets import CalmSpin, choose, combo, decode_options, mode_options, seconds_spin
+from .widgets import CalmSpin, choose, combo, decode_options, fit, mode_options, seconds_spin
 
 
 class SettingsDialog(QDialog):
@@ -42,7 +42,7 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(tabs, 1)
         layout.addWidget(buttons)
-        self.resize(640, 560)
+        fit(self, 640, 560)
         self._load(settings)
         self._fill_profiles()
 

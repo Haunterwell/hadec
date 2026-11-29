@@ -224,7 +224,7 @@ def window(qtbot, session, tmp_path):
     w.session = session
     w.load()
     w.infos, w.exported, w.reviewed = [], [], []
-    w.show_info = w.infos.append
+    w.ask = lambda text: w.infos.append(text)
     w.run_export = w.exported.append
     w.review = lambda: w.reviewed.append(1)
     qtbot.addWidget(w)
@@ -267,6 +267,9 @@ def test_folder_change_during_export_reaches_window(window, qtbot, tmp_path, mon
         def start(self):
             pass
 
+        def deleteLater(self):
+            pass
+
         def exec(self):
             return 1
 
@@ -282,6 +285,9 @@ def test_giving_up_folder_does_not_open_dialog(window, monkeypatch):
 
         def start(self):
             return False
+
+        def deleteLater(self):
+            pass
 
         def exec(self):
             raise AssertionError("não devia abrir")

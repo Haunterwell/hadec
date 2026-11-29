@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QLocale, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QFileDialog,
                                QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel,
@@ -15,20 +15,21 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QFileDialog,
 
 from .. import settings as store
 from ..analyze import Options, Result, analyze
-from ..i18n import notice, set_language, summary_text, tr
+from ..i18n import notice, plural, summary_text, tr
 from ..media import MediaError, probe
-from ..models import Notice, Region
+from ..models import Notice, Region, VideoInfo
 from ..session import Item, Session
 from ..settings import Profile, Settings
 from . import dialogs
 from .dialogs import TITLE
+from .language import apply_language
 from .region_dialog import RegionDialog
 from .result_dialog import ExportDialog, ResultDialog, no_kills_text
 from .review import ReviewWindow
 from .settings_dialog import SettingsDialog
 from .widgets import (CalmCombo, CalmSpin, TimeSpin, choose, clock, combo, decode_options,
-                      mode_options, seconds_spin)
-from .worker import Jobs, Worker
+                      fit, mode_options, plain, seconds_spin)
+from .worker import Jobs, Worker, finish_all
 
 
 def remaining(elapsed: float, p: float) -> float | None:
@@ -55,10 +56,10 @@ class SharedReader:
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, settings: Settings, settings_path: Path, reader_factory: Callable = _new_reader,
+    def __init__(self, settings: Settings, settings_path: Path | None, reader_factory: Callable = _new_reader,
                  analyze: Callable = analyze):
         super().__init__()
-        self.settings_path = Path(settings_path)
+        self.settings_path = settings_path  # None: não gravar por cima do que não deu para ler
         self.session = Session(settings)
         self.jobs = Jobs(self)
         self.reader = SharedReader(reader_factory)
@@ -66,23 +67,28 @@ class MainWindow(QMainWindow):
         self._worker: Worker | None = None
         self._started = 0.0
         self._closing = False
+        self._asking_close = False
+        self._deferred: Callable | None = None
         self._loading = False
+        self._opened = False  # os campos vieram de uma análise aberta
         self._test_time: float | None = None
         last = next((p for p in settings.profiles if p.name == settings.last_profile), None)
-        if last:
-            self.session.apply_profile(last)
-        else:
+        if last is None:
             self.session.settings = replace(settings, last_profile=None)
+        # os campos de quando a janela foi fechada valem sobre o perfil
+        if settings.last or last:
+            self.session.apply_profile(settings.last or last)
         self.setWindowTitle(TITLE)
         self.setAcceptDrops(True)
-        self.resize(820, 800)
+        fit(self, 820, 800, centre=True)
         self.build()
 
     # --- montagem ---
 
     def build(self) -> None:
         """Monta a janela no idioma atual, a partir da sessão."""
-        set_language(self.session.settings.language)
+        apply_language(self.session.settings.language)
+        self.setLocale(QLocale())
         self._menus()
         self.form = QWidget()
         form = QVBoxLayout(self.form)
@@ -96,10 +102,10 @@ class MainWindow(QMainWindow):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(self.form)
 
-        self.problems = QLabel()
+        self.problems = plain()
         self.problems.setObjectName("problems")
         self.problems.setWordWrap(True)
-        self.result_label = QLabel()
+        self.result_label = plain()
         self.result_label.setWordWrap(True)
         self.result_button = QPushButton(tr("main.cut"))
         self.result_button.clicked.connect(lambda: self.show_result())
@@ -294,9 +300,9 @@ class MainWindow(QMainWindow):
             self._loading = False
         self.refresh()
 
-    def refresh(self) -> None:
+    def refresh(self, quick: bool = False) -> None:
         s, running = self.session, self.running()
-        problems = [] if running else s.problems()
+        problems = [] if running else s.problems(quick)
         self.problems.setText("\n".join(tr(f"problem.{p}") for p in problems))
         self.problems.setVisible(not running)
         self.form.setEnabled(not running)
@@ -329,17 +335,17 @@ class MainWindow(QMainWindow):
         s.tolerance = self.tolerance.value()
         s.settings = replace(s.settings, merge=self.merge.isChecked(),
                              mode=self.mode.currentData(), decode=self.decode.currentData())
-        self.refresh()
+        self.refresh(quick=True)
 
     def _seconds_changed(self, *_) -> None:
         if self._loading:
             return
         s = self.session
         s.set_seconds(self.before.value(), self.after.value())
-        # com um perfil escolhido, os segundos são do perfil
-        if s.settings.last_profile is None:
+        # com um perfil ou uma análise aberta, os segundos não são o padrão do usuário
+        if s.settings.last_profile is None and not self._opened:
             s.settings = replace(s.settings, before=s.before, after=s.after)
-        self.refresh()
+        self.refresh(quick=True)
 
     # --- vídeo, área e pasta ---
 
@@ -362,9 +368,23 @@ class MainWindow(QMainWindow):
         if error:
             self.show_error(notice(error))
             return
-        self.session.set_video(info)
         self._test_time = None
+        if not self._relocated(info):
+            self.keep_session()
+            self.session.set_video(info)
+            self._opened = False
         self.load()
+
+    def _relocated(self, info: VideoInfo) -> bool:
+        """A VOD da análise mudou de lugar e o usuário escolheu a mesma VOD?"""
+        if self.session.result is None or not self.session.video_missing():
+            return False
+        try:
+            self.session.relocate(info)
+        except MediaError:
+            return False
+        self.keep_session()
+        return True
 
     def dragEnterEvent(self, event) -> None:
         if event.mimeData().hasUrls() and not self.running():
@@ -374,7 +394,8 @@ class MainWindow(QMainWindow):
         files = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
         if files and not self.running():
             event.acceptProposedAction()
-            self.open_video(Path(files[0]))
+            # o Explorer fica preso até o evento acabar
+            QTimer.singleShot(0, lambda: self.open_video(Path(files[0])))
 
     def edit_region(self) -> None:
         s = self.session
@@ -384,6 +405,7 @@ class MainWindow(QMainWindow):
         if dialog.exec():
             self.set_region(dialog.selected())
         self._test_time = dialog.current_time()
+        dialog.deleteLater()
 
     def set_region(self, region: Region | None) -> None:
         self.session.region = region
@@ -404,9 +426,12 @@ class MainWindow(QMainWindow):
     def open_settings(self) -> None:
         old = self.session.settings
         dialog = SettingsDialog(old, self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        new = dialog.value()
+        dialog.deleteLater()
+        if not accepted:
             return
-        s, new = self.session, dialog.value()
+        s = self.session
         s.settings = new
         # com um perfil escolhido, valem os valores do perfil
         if new.last_profile is None:
@@ -429,10 +454,13 @@ class MainWindow(QMainWindow):
     def open_analysis(self, path: Path) -> None:
         settings = replace(self.session.settings, last_profile=None)
         try:
-            self.session = Session.open(path, settings)
+            session = Session.open(path, settings)
         except MediaError as e:
             self.show_error(notice(e.notice()))
             return
+        self.keep_session()
+        self.session = session
+        self._opened = True
         self._test_time = None
         self.ensure_video()
         self.load()
@@ -464,6 +492,7 @@ class MainWindow(QMainWindow):
         if self._loading:
             return
         name = self.profile.currentData()
+        self._opened = False
         self.session.settings = replace(self.session.settings, last_profile=name)
         found = next((p for p in self.session.settings.profiles if p.name == name), None)
         if found:
@@ -494,8 +523,12 @@ class MainWindow(QMainWindow):
 
     def start_analysis(self) -> None:
         self.refresh()
-        if not self.running() and not self.session.problems():
-            self._run(self.session.options())
+        if self.running() or self.session.problems():
+            return
+        if self.session.edited() and not self.ask(tr("main.replace_edited")):
+            return
+        self._deferred = None
+        self._run(self.session.options())
 
     def _run(self, options: Options) -> None:
         info, reader, job = self.session.video, self.reader, self._analyze
@@ -525,16 +558,42 @@ class MainWindow(QMainWindow):
 
     def _analyzed(self, result: Result, options: Options) -> None:
         self._worker = None
-        self.session.set_result(result, options)
-        self.keep_session()
+        self._when_free(lambda: self._accept_result(result, options))
+
+    def _when_free(self, action: Callable) -> None:
+        """Nada abre por cima da pergunta de fechar."""
+        if self._asking_close:
+            self._deferred = action
+            self.refresh()
+        else:
+            action()
+
+    def _accept_result(self, result: Result, options: Options) -> None:
+        replaced = self._replace_result(result)
+        if replaced:
+            self.session.set_result(result, options)
+            self.keep_session()
         self.refresh()
         if self._closing:
             self.close()
-        else:
+        elif replaced:
             self.show_result()
+
+    def _replace_result(self, result: Result) -> bool:
+        """Uma contagem parcial só substitui um resultado anterior se o usuário quiser."""
+        old = len(self.session.items)
+        if result.completed or not old:
+            return True
+        if not result.kills or self._closing:
+            return False
+        return self.ask(tr("main.replace_partial", new=plural(len(result.kills), "kill"),
+                           old=plural(old, "kill")))
 
     def _analysis_failed(self, n: Notice, options: Options) -> None:
         self._worker = None
+        self._when_free(lambda: self._show_failure(n, options))
+
+    def _show_failure(self, n: Notice, options: Options) -> None:
         self.refresh()
         if self._closing:
             self.close()
@@ -545,6 +604,8 @@ class MainWindow(QMainWindow):
             self.show_error(notice(n))
 
     def keep_session(self) -> None:
+        if self.session.result is None:
+            return
         try:
             self.session.save()
         except OSError as e:
@@ -552,7 +613,8 @@ class MainWindow(QMainWindow):
 
     def show_result(self) -> None:
         if not self.session.items:
-            self.show_info(no_kills_text(self.session.result))
+            if self.ask(f"{no_kills_text(self.session.result)}\n\n{tr('result.add_by_hand')}"):
+                self.review()
             return
         choice = self.ask_cut()
         if choice == "review":
@@ -563,11 +625,14 @@ class MainWindow(QMainWindow):
     def ask_cut(self) -> str:
         dialog = ResultDialog(self.session, self)
         dialog.exec()
+        dialog.deleteLater()
         return dialog.choice
 
     def review(self) -> None:
         if self.ensure_video():
-            ReviewWindow(self.session, self.run_export, None, self).exec()
+            window = ReviewWindow(self.session, self.run_export, None, self)
+            window.exec()
+            window.deleteLater()
             self.keep_session()
             self.load()
 
@@ -577,6 +642,7 @@ class MainWindow(QMainWindow):
         dialog = ExportDialog(self.session, items, self)
         if dialog.start():
             dialog.exec()
+        dialog.deleteLater()
         self.load()
         self.save_settings()
 
@@ -597,22 +663,46 @@ class MainWindow(QMainWindow):
     # --- fim ---
 
     def save_settings(self) -> None:
+        if self.settings_path is None:
+            return
         try:
             store.save(self.settings_path, self.session.settings)
         except OSError as e:
             self.show_error(tr("main.not_saved", detail=str(e)))
 
     def closeEvent(self, event) -> None:
-        if self.running():
+        if self.running() and not self._may_close():
             event.ignore()
-            if not self._closing and self.ask(tr("main.close_running")):
-                # a análise pode ter acabado enquanto a pergunta estava na tela
-                self._closing = True
-                if self.running():
-                    self.cancel()
-                else:
-                    self.close()
             return
+        # o nome só identifica o registro no arquivo
+        self.session.settings = replace(self.session.settings, last=self.session.to_profile("last"))
         self.save_settings()
+        self.keep_session()
         self.jobs.stop()
+        finish_all()
         event.accept()
+
+    def _may_close(self) -> bool:
+        """Pergunta se há análise em andamento; devolve True se já dá para fechar."""
+        if self._closing or self._asking_close:
+            return False
+        self._asking_close = True
+        try:
+            yes = self.ask(tr("main.close_running"))
+        finally:
+            self._asking_close = False
+        if self.running():
+            if yes:
+                self._closing = True
+                self.cancel()
+            return False
+        # a análise acabou com a pergunta na tela
+        action, self._deferred = self._deferred, None
+        if not yes:
+            if action:
+                QTimer.singleShot(0, action)
+            return False
+        self._closing = True
+        if action:
+            action()
+        return True

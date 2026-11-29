@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QLabel, QPlainTextEdit,
+from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QPlainTextEdit,
                                QProgressBar, QPushButton, QVBoxLayout)
 
 from ..analyze import Result
@@ -15,6 +15,7 @@ from ..i18n import notice, plural, summary_text, tr
 from ..models import Notice
 from ..session import Item, Session, can_write
 from .dialogs import TITLE, ask
+from .widgets import plain
 from .worker import Jobs, Worker
 
 
@@ -39,10 +40,10 @@ class ResultDialog(QDialog):
         sure = sum(k.confirmed for k in kills)
         summary = summary_text(session.player, kills, session.clip_count("all"),
                                session.result.completed)
-        self.text = QLabel(f"{summary}\n{tr('result.question')}")
+        self.text = plain(f"{summary}\n{tr('result.question')}")
         self.text.setObjectName("question")
         self.text.setWordWrap(True)
-        self.warnings = QLabel("\n".join(notice(w) for w in session.result.warnings))
+        self.warnings = plain("\n".join(notice(w) for w in session.result.warnings))
         self.warnings.setObjectName("problems")
         self.warnings.setWordWrap(True)
         self.warnings.setVisible(bool(self.warnings.text()))
@@ -88,7 +89,7 @@ class ExportDialog(QDialog):
         self._cancelled = self._closing = False
         self._folder: Path | None = None
         self.setWindowTitle(tr("export.title"))
-        self.text = QLabel()
+        self.text = plain()
         self.text.setWordWrap(True)
         self.progress = QProgressBar()
         self.progress.setRange(0, 1000)

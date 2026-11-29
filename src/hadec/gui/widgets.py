@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPixmap, QValidator
-from PySide6.QtWidgets import QComboBox, QDoubleSpinBox
+from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QWidget
 
 from ..cuts import MAX_SECONDS
 from ..i18n import tr
@@ -83,9 +83,14 @@ class TimeSpin(CalmSpin):
             return clock(self.value())
 
 
+class SecondsSpin(CalmSpin):
+    def valueFromText(self, text: str) -> float:
+        return round(super().valueFromText(text) * 2) / 2
+
+
 def seconds_spin(value: float = 0.0) -> CalmSpin:
     """Segundos antes/depois: 0 a 60 em passos de 0,5."""
-    spin = CalmSpin()
+    spin = SecondsSpin()
     spin.setRange(0, MAX_SECONDS)
     spin.setSingleStep(0.5)
     spin.setDecimals(1)
@@ -112,6 +117,22 @@ def mode_options() -> list[tuple[str, str]]:
 
 def decode_options() -> list[tuple[str, str]]:
     return [(tr("decode.auto"), "auto"), (tr("decode.gpu"), "gpu"), (tr("decode.cpu"), "cpu")]
+
+
+def plain(text: str = "") -> QLabel:
+    """Rótulo para nomes e caminhos, que nunca são HTML."""
+    label = QLabel(text)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    return label
+
+
+def fit(window: QWidget, width: int, height: int, centre: bool = False) -> None:
+    """Define o tamanho sem passar da área útil da tela (com folga para a moldura)."""
+    area = window.screen().availableGeometry()
+    width, height = min(width, area.width() - 16), min(height, area.height() - 48)
+    window.resize(width, height)
+    if centre:
+        window.move(area.x() + (area.width() - width) // 2, area.y() + (area.height() - height - 32) // 2)
 
 
 def to_pixmap(image: np.ndarray) -> QPixmap:

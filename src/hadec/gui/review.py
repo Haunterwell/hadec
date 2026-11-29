@@ -1,6 +1,7 @@
 """Tela de revisão: escolher, ajustar e conferir cada kill."""
 
 from collections.abc import Callable
+from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QSignalBlocker, Qt, QUrl, Signal
@@ -16,10 +17,21 @@ from ..export import real_start
 from ..i18n import plural, tr
 from ..session import Item, Session
 from . import style
-from .widgets import clock, seconds_spin
+from .widgets import TimeSpin, clock, fit, seconds_spin
 from .worker import Jobs
 
 CUT, TIME, WHO, SURE, BEFORE, AFTER, REAL = range(7)
+
+
+class JumpSlider(QSlider):
+    """Clicar na barra vai direto ao ponto clicado."""
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self.width() > 1:
+            p = min(max(event.position().x() / self.width(), 0.0), 1.0)
+            self.setSliderPosition(round(self.minimum() + p * (self.maximum() - self.minimum())))
+            self.triggerAction(QSlider.SliderAction.SliderMove)
+        super().mousePressEvent(event)
 
 
 class Player(QWidget):
@@ -36,40 +48,61 @@ class Player(QWidget):
         self._media.setVideoOutput(self._screen)
         self._pending: float | None = None
         self._ready = False
+        self._duration = 0.0
 
         self._play = QPushButton()
         self._play.setAutoDefault(False)
-        self._slider = QSlider(Qt.Orientation.Horizontal)
-        self._slider.setAccessibleName(tr("review.position"))
-        self._label = QLabel("0:00:00")
+        self.slider = JumpSlider(Qt.Orientation.Horizontal)
+        self.slider.setSingleStep(1000)
+        self.slider.setPageStep(10000)
+        self.slider.setAccessibleName(tr("review.position"))
+        self.time = TimeSpin()
+        self.time.setAccessibleName(tr("review.position"))
         self._volume = QSlider(Qt.Orientation.Horizontal)
         self._volume.setRange(0, 100)
         self._volume.setValue(50)
         self._volume.setMaximumWidth(90)
         self._volume.setAccessibleName(tr("review.volume"))
         self._volume.setToolTip(tr("review.volume"))
+        place = QHBoxLayout()
+        place.addWidget(self.slider, 1)
+        place.addWidget(self.time)
         row = QHBoxLayout()
         row.addWidget(self._play)
-        row.addWidget(self._slider, 1)
-        row.addWidget(self._label)
+        self.steps: dict[int, QPushButton] = {}
+        for seconds in (-5, -1, 1, 5):
+            button = QPushButton(f"{seconds:+d} s")
+            button.setAutoDefault(False)
+            button.setProperty("small", True)
+            button.clicked.connect(lambda _=False, n=seconds: self.seek(self.position() + n))
+            self.steps[seconds] = button
+            row.addWidget(button)
+        row.addStretch(1)
         row.addWidget(self._volume)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self._screen, 1)
+        layout.addLayout(place)
         layout.addLayout(row)
 
         self._play.clicked.connect(self.toggle)
-        self._slider.sliderMoved.connect(lambda ms: self.seek(ms / 1000))
+        # só ações do usuário; a reprodução também move a barra
+        self.slider.actionTriggered.connect(lambda _: self.seek(self.slider.sliderPosition() / 1000))
+        self.time.valueChanged.connect(self.seek)
         self._volume.valueChanged.connect(lambda v: self._audio.setVolume(v / 100))
         self._media.positionChanged.connect(self._moved)
-        self._media.durationChanged.connect(lambda ms: self._slider.setRange(0, ms))
         self._media.mediaStatusChanged.connect(self._status)
         self._media.playbackStateChanged.connect(self._update_button)
         self._media.errorOccurred.connect(lambda *_: self.failed.emit())
         self._update_button()
 
-    def load(self, path: Path) -> None:
+    def load(self, path: Path, duration: float) -> None:
         self._ready = False
+        self._duration = duration
+        self.slider.setRange(0, round(duration * 1000))
+        blocker = QSignalBlocker(self.time)
+        self.time.setMaximum(duration)
+        del blocker
         self._media.setSource(QUrl.fromLocalFile(str(path)))
 
     def _status(self, status) -> None:
@@ -83,9 +116,11 @@ class Player(QWidget):
             self.failed.emit()
 
     def seek(self, seconds: float) -> None:
+        seconds = min(max(0.0, seconds), self._duration)
+        self._show_position(seconds)
         if self._ready:
             self._pending = None
-            self._media.setPosition(round(max(0.0, seconds) * 1000))
+            self._media.setPosition(round(seconds * 1000))
         else:
             self._pending = seconds
 
@@ -106,9 +141,17 @@ class Player(QWidget):
         self._media.setSource(QUrl())
 
     def _moved(self, ms: int) -> None:
-        if not self._slider.isSliderDown():
-            self._slider.setValue(ms)
-        self._label.setText(clock(ms // 1000))
+        if self._ready:
+            self._show_position(ms / 1000)
+
+    def _show_position(self, seconds: float) -> None:
+        blockers = QSignalBlocker(self.slider), QSignalBlocker(self.time)
+        if not self.slider.isSliderDown():
+            self.slider.setValue(round(seconds * 1000))
+        if not self.time.hasFocus() or self._media.playbackState() != \
+                QMediaPlayer.PlaybackState.PlayingState:
+            self.time.setValue(round(seconds, 1))
+        del blockers
 
     def _update_button(self, *_) -> None:
         playing = self._media.playbackState() == QMediaPlayer.PlaybackState.PlayingState
@@ -125,12 +168,13 @@ class ReviewWindow(QDialog):
         self.session = session
         self._run_export = run_export
         self._jobs = Jobs(self)
+        self._jobs.idle.connect(self._next_real)
         self._queue: list[Item] = []
         self._real: dict[int, tuple[float, str]] = {}  # id do item: início pedido e texto
         self._filling = False
         self.setWindowTitle(tr("review.title"))
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint)
-        self.resize(1340, 720)
+        fit(self, 1340, 720)
 
         self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels([
@@ -197,7 +241,7 @@ class ReviewWindow(QDialog):
         self.table.currentCellChanged.connect(self._row_changed)
         self.player.failed.connect(lambda: self.notice.setVisible(True))
         self._fill()
-        self.player.load(session.video.path)
+        self.player.load(session.video.path, session.video.duration)
         if session.items:
             self.table.selectRow(0)
 
@@ -223,9 +267,10 @@ class ReviewWindow(QDialog):
         for item in items:
             self._want_real(item)
         if current is not None:
-            self.table.selectRow(next(r for r, i in enumerate(items) if i is current))
-        else:
-            self.remove_button.setEnabled(False)
+            blocker = QSignalBlocker(self.table)  # o player fica onde está
+            self.table.selectRow(self._row(current))
+            del blocker
+        self.remove_button.setEnabled(bool(current and current.manual))
 
     def _fill_row(self, row: int, item: Item) -> None:
         mark = QTableWidgetItem()
@@ -241,7 +286,7 @@ class ReviewWindow(QDialog):
             sure = tr("review.confirmed" if k.confirmed else "review.doubtful", score=f"{k.score:.0f}")
         self.table.setItem(row, TIME, QTableWidgetItem(clock(k.time)))
         name = QTableWidgetItem(who)
-        name.setToolTip(who)
+        name.setToolTip(escape(who))
         self.table.setItem(row, WHO, name)
         cell = QTableWidgetItem(sure)
         cell.setForeground(QColor(style.TEXT if item.manual else
@@ -275,7 +320,7 @@ class ReviewWindow(QDialog):
             self.player.seek(max(0.0, item.kill.time - item.before))
 
     def _seconds_changed(self, item: Item, name: str, value: float) -> None:
-        setattr(item, name, value)
+        self.session.adjust(item, name, value)
         self._update_total()
         if name == "before":
             self._want_real(item)
@@ -313,9 +358,8 @@ class ReviewWindow(QDialog):
                 self.table.item(row, REAL).setText(text)
                 self._want_real(item)  # pode ter mudado enquanto calculava
 
-        worker = self._jobs.start(lambda progress, cancelled: real_start(info, cut),
-                                  lambda t: show(clock(t)), lambda n: show("?"))
-        worker.finished.connect(self._next_real)
+        self._jobs.start(lambda progress, cancelled: real_start(info, cut),
+                         lambda t: show(clock(t)), lambda n: show("?"))
 
     # --- botões ---
 
@@ -329,9 +373,14 @@ class ReviewWindow(QDialog):
             self._fill()
 
     def _mark_all(self, on: bool) -> None:
-        for item in self.session.items:
+        blocker = QSignalBlocker(self.table)
+        for row, item in enumerate(self.session.items):
             item.selected = on
-        self._fill(self._current())
+            self.table.item(row, CUT).setCheckState(
+                Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+        del blocker
+        self.table.viewport().update()
+        self._update_total()
 
     def _export(self) -> None:
         self.player.pause()
@@ -344,5 +393,5 @@ class ReviewWindow(QDialog):
         try:
             self.session.save()
         except OSError:
-            pass  # o resultado segue na memória; a tela principal salva de novo
+            pass  # o resultado segue na memória; a tela principal salva de novo e avisa
         super().done(code)

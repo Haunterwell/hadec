@@ -168,6 +168,9 @@ def window(qtbot, tmp_path, monkeypatch):
         def value(self):
             return w.next
 
+        def deleteLater(self):
+            pass
+
     monkeypatch.setattr("hadec.gui.main_window.SettingsDialog", Fake)
     return w
 

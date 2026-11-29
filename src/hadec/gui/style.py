@@ -70,6 +70,7 @@ QComboBox QAbstractItemView {{ background: {FIELD}; color: {TEXT}; border: 1px s
 
 QPushButton {{ background: {FIELD}; color: {TEXT}; border: 1px solid {BORDER};
     border-radius: 5px; padding: 6px 14px; min-height: 18px; }}
+QPushButton[small="true"] {{ padding: 6px 7px; }}
 QPushButton:hover {{ background: {SELECTED}; }}
 QPushButton:pressed {{ background: {DEEP}; }}
 QPushButton:focus {{ border: 2px solid {ACCENT}; padding: 5px 13px; }}

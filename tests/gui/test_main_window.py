@@ -110,10 +110,11 @@ def drop(w, path):
                            Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
 
 
-def test_drop(make, sample_video):
+def test_drop(make, sample_video, qtbot):
     w = make()
     path = sample_video(name="com espaço é.mp4")
     drop(w, path)
+    qtbot.waitUntil(lambda: w.session.video is not None, timeout=5000)
     assert w.session.video.path == path and "com espaço é.mp4" in w.video.text()
     assert w.end.value() == pytest.approx(w.session.video.duration, abs=.01)
 

@@ -4,6 +4,7 @@ import threading
 from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
+from shiboken6 import isValid
 
 from ..media import MediaError
 from ..models import Notice
@@ -36,8 +37,19 @@ class Worker(QThread):
             self.done.emit(result)
 
 
+_left: set["Jobs"] = set()
+
+
+def finish_all() -> None:
+    """Espera as tarefas abandonadas, antes de o programa terminar."""
+    for jobs in list(_left):
+        jobs.stop()
+
+
 class Jobs(QObject):
     """Guarda as tarefas em andamento de uma janela, para esperar por elas ao fechar."""
+
+    idle = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -67,6 +79,16 @@ class Jobs(QObject):
         for worker in list(self._running):
             worker.wait()
         self._running.clear()
+        _left.discard(self)
+
+    def abandon(self) -> None:
+        """Cancela e descarta os resultados sem esperar (o OCR pode demorar a carregar)."""
+        self._active = False
+        for worker in self._running:
+            worker.cancel()
+        if self._running:
+            self.setParent(None)
+            _left.add(self)
 
     def _call(self, index: int, value) -> None:
         callbacks = self._running.get(self.sender())
@@ -91,3 +113,8 @@ class Jobs(QObject):
         if worker in self._running:
             worker.wait()
             del self._running[worker]
+        if not self._running:
+            _left.discard(self)
+            # a janela dona pode ter sido destruída enquanto a tarefa terminava
+            if self._active and isValid(self):
+                self.idle.emit()

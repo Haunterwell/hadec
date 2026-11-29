@@ -11,7 +11,7 @@ from ..frames import cut_out, grab_frame
 from ..i18n import notice, tr
 from ..models import Region, VideoInfo
 from . import style
-from .widgets import TimeSpin, to_pixmap
+from .widgets import TimeSpin, fit, plain, to_pixmap
 from .worker import Jobs
 
 SUGGESTION = Region(0, 0.17, 0.25, 0.25)
@@ -114,7 +114,9 @@ class RegionDialog(QDialog):
         self._ignored, self._reader_factory = ignored, reader_factory
         self._jobs = Jobs(self)
         self._selected: Region | None = None
-        self._request = 0
+        self._request = 0  # quadro pedido
+        self._test_request = 0
+        self._frame_ready = False
         last = max(0.0, info.duration - 0.5)
 
         self.setWindowTitle(tr("region.title"))
@@ -126,12 +128,12 @@ class RegionDialog(QDialog):
         self.slider = QSlider(Qt.Orientation.Horizontal)
         self.slider.setRange(0, int(last))
         self.slider.setAccessibleName(tr("region.time"))
-        self.status = QLabel()
+        self.status = plain()
         self.status.setWordWrap(True)
         self.crop = QLabel()
         self.crop.setMinimumSize(280, 130)
         self.crop.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.texts = QLabel()
+        self.texts = plain()
         self.texts.setWordWrap(True)
         self.lines = QListWidget()
         self.lines.setAccessibleName(tr("region.lines"))
@@ -182,6 +184,7 @@ class RegionDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
 
+        fit(self, 1180, 640)
         self.time.setValue(min(last, info.duration / 2 if time is None else time))
         self._timer.stop()
         self._load()
@@ -198,7 +201,7 @@ class RegionDialog(QDialog):
 
     def done(self, code: int) -> None:
         self._timer.stop()
-        self._jobs.stop()
+        self._jobs.abandon()
         super().done(code)
 
     # --- quadro ---
@@ -209,11 +212,15 @@ class RegionDialog(QDialog):
         self.slider.blockSignals(False)
         # até o quadro novo chegar, o da tela não vale para o teste
         self._request += 1
+        self._test_request += 1
+        self._frame_ready = False
         self.test_button.setEnabled(False)
         self._timer.start()
 
     def _load(self) -> None:
         self._request += 1
+        self._test_request += 1
+        self._frame_ready = False
         request, time, info = self._request, self.time.value(), self._info
         self.test_button.setEnabled(False)
         self._clear()
@@ -222,6 +229,7 @@ class RegionDialog(QDialog):
         def loaded(image) -> None:
             if request == self._request:
                 self.view.set_image(image)
+                self._frame_ready = True
                 self.status.clear()
                 self.test_button.setEnabled(True)
 
@@ -232,9 +240,11 @@ class RegionDialog(QDialog):
         self._jobs.start(lambda progress, cancelled: grab_frame(info, time), loaded, failed)
 
     def _area_changed(self) -> None:
-        self._request += 1  # um teste em andamento era da área antiga
+        self._test_request += 1  # um teste em andamento era da área antiga
         self._clear()
-        self.test_button.setEnabled(True)
+        self.test_button.setEnabled(self._frame_ready)
+        if not self._frame_ready:
+            self.status.setText(tr("region.loading"))
 
     def _clear(self) -> None:
         self.lines.clear()
@@ -245,8 +255,8 @@ class RegionDialog(QDialog):
     # --- testar ---
 
     def _test(self) -> None:
-        self._request += 1
-        request = self._request
+        self._test_request += 1
+        request = self._test_request
         self._clear()
         image = cut_out(self.view.image(), self.view.region(), self._info)
         self.crop.setPixmap(to_pixmap(image).scaled(
@@ -257,7 +267,7 @@ class RegionDialog(QDialog):
         make = self._reader_factory
 
         def read(boxes) -> None:
-            if request != self._request:
+            if request != self._test_request:
                 return
             self.test_button.setEnabled(True)
             self.texts.setText(" | ".join(b.text for b in boxes))
@@ -272,7 +282,7 @@ class RegionDialog(QDialog):
             self.status.setText("" if self.lines.count() else tr("region.nothing"))
 
         def failed(n) -> None:
-            if request == self._request:
+            if request == self._test_request:
                 self.test_button.setEnabled(True)
                 self.status.setText(notice(n))
 
