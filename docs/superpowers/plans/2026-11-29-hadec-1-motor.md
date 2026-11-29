@@ -349,8 +349,12 @@ def test_file_names(tmp_path):
 
 **Interfaces:**
 - Consumes: todas
-- Produces: `main(argv: list[str] | None = None) -> int`; comandos `test-frame VIDEO --at S --region x,y,w,h --name N`, `analyze VIDEO --name N [--alias A] --region ... --project P [--decode auto|gpu|cpu]`, `export P --out PASTA [--before 8] [--after 4] [--no-merge] [--mode clips|joined|both] [--include-doubtful]`
+- Produces: `main(argv: list[str] | None = None) -> int`; comandos `test-frame VIDEO --at S --region x,y,w,h --name N`, `analyze VIDEO --name N [--alias A] --region ... --project P [--decode auto|gpu|cpu]`, `export P --out PASTA [--before 8] [--after 4] [--no-merge] [--mode clips|joined|both] [--yes all|confirmed]`; `summary(player: str, kills: list[Kill], clips: int, completed: bool) -> str`
 
-- [ ] **Step 1: Testes que falham:** `analyze` sem `--name` sai com código 2; `export` para pasta inexistente sai com 1 e mensagem clara; ciclo com vídeo gerado, em que o killfeed desenhado mostra `ALECRIM` / `MUSO` de 10 a 14 s, produz exatamente 1 clipe que cobre 2 a 14 s.
+`export` mostra o resumo e pergunta o que cortar: `t` todas (inclui duvidosas), `c` só confirmadas (quando há dos dois tipos), `e` escolher por números separados por vírgula, `n` nenhuma. `--yes` responde sem perguntar. Resposta inválida repete a pergunta; entrada encerrada vale `n`.
+
+Testes da pergunta: `summary("ALECRIM", 12 confirmadas + 2 duvidosas, 13, True) == "ALECRIM fez 14 kills: 12 confirmadas e 2 duvidosas (13 clipes)."`; uma kill usa o singular; `completed=False` acrescenta `" Contagem parcial."`; resposta `n` sai com 0 e não cria arquivos; `c` ignora duvidosas; `t` inclui; sem kills não pergunta e sai com 0.
+
+- [ ] **Step 1: Testes que falham:** os da pergunta, acima; `analyze` sem `--name` sai com código 2; `export` para pasta inexistente sai com 1 e mensagem clara; ciclo com vídeo gerado, em que o killfeed desenhado mostra `ALECRIM` / `MUSO` de 10 a 14 s, produz exatamente 1 clipe que cobre 2 a 14 s.
 - [ ] **Step 2:** Rodar, esperado FAIL. **Step 3:** Implementar. **Step 4:** Rodar `pytest -v`, esperado tudo PASS; commit `feat: command line`.
 - [ ] **Step 5: Aceitação:** rodar no trecho real da Tarefa 4: pelo menos 95% das kills achadas e no máximo 5% de falsas entre as confirmadas. Medir CPU e GPU. Registrar em `docs/validation/` o resultado obtido, mesmo se ficar abaixo da meta. Os outros dois streamers exigidos pelo desenho ficam para antes da publicação (plano 3).

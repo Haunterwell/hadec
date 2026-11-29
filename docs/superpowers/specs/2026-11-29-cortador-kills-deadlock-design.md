@@ -67,6 +67,17 @@ Baixar VODs, API do Deadlock, formato vertical, transições, legendas, música,
 
 **Testar** mostra, em um instante escolhido, o recorte, o texto lido e como cada linha foi classificada.
 
+### Resultado e pergunta
+
+Ao terminar ou cancelar a análise, o app informa quantas kills o jogador fez e pergunta se é para cortar todas. **[você]** Exemplo: "ALECRIM fez 14 kills: 12 confirmadas e 2 duvidosas. Deseja cortar todas?" Respostas **[proposta]**:
+
+- **Cortar todas (14):** exporta todas, inclusive as duvidosas, com os ajustes atuais.
+- **Só confirmadas (12):** aparece apenas quando há duvidosas e confirmadas.
+- **Escolher quais:** abre a tela de revisão.
+- **Agora não:** guarda o resultado sem exportar.
+
+Com a junção ligada, informa também quantos clipes serão gerados. Análise cancelada ou interrompida diz que a contagem é parcial. Sem kills, não pergunta; mostra o aviso da seção 10. Nada é exportado antes da resposta.
+
 ### Tela de revisão
 
 Lista de kills com horário, jogador, vítima, confiança, antes/depois individuais e início real do corte; player para ver cada uma. Kills confiáveis vêm marcadas; duvidosas, desmarcadas. O usuário pode adicionar uma kill na posição do player. Mudar os segundos não repete a análise.
