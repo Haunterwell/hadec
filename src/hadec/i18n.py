@@ -133,6 +133,32 @@ _BOTH = {
                                "restaurados e o arquivo antigo foi guardado como cópia.",
                                "The settings file was invalid. Defaults were restored and the old "
                                "file was kept as a copy."),
+    # pergunta e exportação
+    "common.close": ("Fechar", "Close"),
+    "file.one": ("{n} arquivo criado", "{n} file created"),
+    "file.many": ("{n} arquivos criados", "{n} files created"),
+    "failure.one": ("{n} falha.", "{n} failure."),
+    "failure.many": ("{n} falhas.", "{n} failures."),
+    "result.question": ("Deseja cortar todas?", "Cut all of them?"),
+    "result.all": ("Cortar todas ({n})", "Cut all ({n})"),
+    "result.confirmed": ("Só confirmadas ({n})", "Confirmed only ({n})"),
+    "result.review": ("Escolher quais…", "Choose which…"),
+    "result.later": ("Agora não", "Not now"),
+    "result.none": ("Nenhuma kill encontrada. Confira o nickname e a área do killfeed com o botão "
+                    "Testar.",
+                    "No kills found. Check the nickname and the kill feed area with the Test button."),
+    "result.common": ("Nomes mais lidos: {names}", "Most read names: {names}"),
+    "export.title": ("Exportar", "Export"),
+    "export.details": ("Detalhes", "Details"),
+    "export.running": ("Exportando {clips} para {folder}", "Exporting {clips} to {folder}"),
+    "export.done": ("{clips} em {folder}.", "{clips} in {folder}."),
+    "export.cancelled": ("Exportação cancelada.", "Export cancelled."),
+    "export.failed": ("Não foi possível exportar.", "Could not export."),
+    "export.open_folder": ("Abrir pasta", "Open folder"),
+    "export.choose_folder": ("A pasta de saída não está disponível. Escolha outra",
+                             "The output folder is not available. Choose another"),
+    "export.close_running": ("Há uma exportação em andamento. Cancelar e fechar?",
+                             "An export is running. Cancel it and close?"),
 }
 
 TEXTS = {"pt": {k: v[0] for k, v in _BOTH.items()}, "en": {k: v[1] for k, v in _BOTH.items()}}

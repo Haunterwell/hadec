@@ -59,7 +59,15 @@ class Session:
 
     def apply_profile(self, p: Profile) -> None:
         self.nickname, self.aliases, self.tolerance = p.nickname, list(p.aliases), p.tolerance
-        self.region, self.before, self.after = p.region, p.before, p.after
+        self.region = p.region
+        self.set_seconds(p.before, p.after)
+
+    def set_seconds(self, before: float, after: float) -> None:
+        """Troca os segundos padrão, sem mexer nas kills já ajustadas uma a uma."""
+        for i in self.items:
+            i.before = before if i.before == self.before else i.before
+            i.after = after if i.after == self.after else i.after
+        self.before, self.after = before, after
 
     def to_profile(self, name: str) -> Profile:
         return Profile(name, self.nickname, list(self.aliases), self.tolerance, self.region,

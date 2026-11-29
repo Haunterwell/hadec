@@ -9,8 +9,8 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
-                               QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel,
-                               QLineEdit, QMainWindow, QMessageBox, QProgressBar, QPushButton,
+                               QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel,
+                               QLineEdit, QMainWindow, QProgressBar, QPushButton,
                                QScrollArea, QVBoxLayout, QWidget)
 
 from .. import settings as store
@@ -18,13 +18,14 @@ from ..analyze import Options, Result, analyze
 from ..i18n import notice, set_language, summary_text, tr
 from ..media import MediaError, probe
 from ..models import Notice, Region
-from ..session import Session
+from ..session import Item, Session
 from ..settings import Profile, Settings
+from . import dialogs
+from .dialogs import TITLE
 from .region_dialog import RegionDialog
+from .result_dialog import ExportDialog, ResultDialog, no_kills_text
 from .widgets import TimeSpin, clock, seconds_spin
 from .worker import Jobs, Worker
-
-TITLE = "HADEC - Deadlock vod cut"
 
 
 def remaining(elapsed: float, p: float) -> float | None:
@@ -341,7 +342,7 @@ class MainWindow(QMainWindow):
         if self._loading:
             return
         s = self.session
-        s.before, s.after = self.before.value(), self.after.value()
+        s.set_seconds(self.before.value(), self.after.value())
         # com um perfil escolhido, os segundos são do perfil
         if s.settings.last_profile is None:
             s.settings = replace(s.settings, before=s.before, after=s.after)
@@ -498,26 +499,43 @@ class MainWindow(QMainWindow):
             self.show_error(tr("main.not_saved", detail=str(e)))
 
     def show_result(self) -> None:
-        self.show_info(self.result_label.text())
+        if not self.session.items:
+            self.show_info(no_kills_text(self.session.result))
+            return
+        choice = self.ask_cut()
+        if choice == "review":
+            self.review()
+        elif choice != "later":
+            self.run_export(self.session.select(choice))
+
+    def ask_cut(self) -> str:
+        dialog = ResultDialog(self.session, self)
+        dialog.exec()
+        return dialog.choice
+
+    def review(self) -> None:
+        pass
+
+    def run_export(self, items: list[Item]) -> None:
+        dialog = ExportDialog(self.session, items, self)
+        if dialog.start():
+            dialog.exec()
+        self.load()
+        self.save_settings()
 
     # --- mensagens (trocadas nos testes) ---
 
     def show_error(self, text: str) -> None:
-        QMessageBox.warning(self, TITLE, text)
+        dialogs.show_error(self, text)
 
     def show_info(self, text: str) -> None:
-        QMessageBox.information(self, TITLE, text)
+        dialogs.show_info(self, text)
 
     def ask(self, text: str) -> bool:
-        box = QMessageBox(QMessageBox.Icon.Question, TITLE, text, parent=self)
-        yes = box.addButton(tr("common.yes"), QMessageBox.ButtonRole.YesRole)
-        box.addButton(tr("common.no"), QMessageBox.ButtonRole.NoRole)
-        box.exec()
-        return box.clickedButton() is yes
+        return dialogs.ask(self, text)
 
     def ask_text(self, title: str, label: str, text: str) -> str | None:
-        value, ok = QInputDialog.getText(self, title, label, text=text)
-        return value if ok else None
+        return dialogs.ask_text(self, title, label, text)
 
     # --- fim ---
 

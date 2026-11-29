@@ -171,3 +171,12 @@ def test_new_video_discards_result(session):
 def test_no_qt():
     code = "import sys, hadec.session, hadec.i18n; assert 'PySide6' not in sys.modules"
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0
+
+
+def test_new_seconds_reach_untouched_items(session):
+    session.set_result(Result([kill(20), kill(70)], True, [], []))
+    session.items[0].before = 2.0
+    session.set_seconds(5.0, 1.0)
+    assert [(i.before, i.after) for i in session.items] == [(2.0, 1.0), (5.0, 1.0)]
+    session.apply_profile(Profile("P", "N", [], 90.0, None, 6.0, 1.5))
+    assert [(i.before, i.after) for i in session.items] == [(2.0, 1.5), (6.0, 1.5)]
