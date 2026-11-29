@@ -1,5 +1,15 @@
 .venv/
 vendor/
+build/
+dist/
+.env
+*.env
+*.log
+*.pem
+*.key
+*.bak
+settings.json
+analises/
 samples/
 *.mp4
 *.mkv

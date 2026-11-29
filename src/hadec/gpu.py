@@ -9,7 +9,7 @@ import numpy as np
 _DEVICES = 4
 _SIDE = 960
 _DIFFERENCE = 0.05
-_PREPARE = 30
+_PREPARE = 15.0  # segundos
 
 
 class Gpu:
@@ -83,7 +83,7 @@ def pick(path: str, cpu, workers: int) -> Gpu | None:
         try:
             session = open_device(path, device)
             first, out = _timed(session, names, feed)
-            if first > limit * _PREPARE:  # a primeira vez inclui a preparação, mas não tanto
+            if first > _PREPARE:  # na primeira vez o driver ainda prepara a placa
                 continue
             if not np.allclose(out, expected, rtol=0, atol=_DIFFERENCE):
                 continue

@@ -1,0 +1,29 @@
+HADEC - Deadlock vod cut
+========================
+
+O HADEC tem licenca MIT (LICENSE.txt) e usa programas de terceiros, cada um com a sua
+licenca, nesta pasta. / HADEC is MIT licensed (LICENSE.txt) and uses third-party software,
+each under its own license, in this folder.
+
+FFmpeg (pasta / folder "vendor\ffmpeg\bin"), LGPL-3.0-or-later
+  Compilacao / build: n9.1-6-gb2efecda3d-20261128, https://github.com/BtbN/FFmpeg-Builds
+  Codigo-fonte / source: https://git.ffmpeg.org/ffmpeg.git (commit b2efecda3d)
+  As DLLs podem ser trocadas / the DLLs can be replaced.
+
+Qt 6.12 e/and PySide6 (pasta / folder "_internal\PySide6"), LGPL-3.0
+  Codigo-fonte / source: https://download.qt.io/official_releases/
+  Inclui o FFmpeg distribuido com o Qt / includes the FFmpeg shipped with Qt (LGPL).
+  As DLLs podem ser trocadas / the DLLs can be replaced.
+
+RapidOCR e/and modelos / models PP-OCR (PaddleOCR), Apache-2.0
+  https://github.com/RapidAI/RapidOCR  https://github.com/PaddlePaddle/PaddleOCR
+
+ONNX Runtime DirectML (Microsoft), MIT
+  https://github.com/microsoft/onnxruntime
+
+OpenCV, Apache-2.0: https://github.com/opencv/opencv-python
+Python, PSF-2.0: https://www.python.org
+
+Instalador feito com / installer made with Inno Setup: https://jrsoftware.org
+Deadlock e marca da Valve. Este projeto nao tem ligacao com a Valve. / Deadlock is a Valve
+trademark. This project is not affiliated with Valve.

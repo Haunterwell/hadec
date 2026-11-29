@@ -81,7 +81,22 @@ def test_no_device(monkeypatch):
     assert gpu.pick("m", Session(0.1), 2) is None
 
 
-def test_slow_device_is_dropped_after_one_run(monkeypatch):
+class Cold(Session):
+    """Na primeira vez o driver prepara a placa para este programa."""
+
+    def run(self, names, feed):
+        self.delay = 0.005 if self.calls else 0.8
+        return super().run(names, feed)
+
+
+def test_slow_first_run_does_not_discard_the_device(monkeypatch):
+    cold = Cold()
+    devices(monkeypatch, cold)
+    assert gpu.pick("m", Session(0.04), 2)._session is cold
+
+
+def test_hopeless_device_is_dropped_after_one_run(monkeypatch):
+    monkeypatch.setattr(gpu, "_PREPARE", 0.1)
     slow = Session(0.2)
     devices(monkeypatch, slow)
     assert gpu.pick("m", Session(0.01), 2) is None and slow.calls == 1
