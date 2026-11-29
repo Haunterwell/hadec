@@ -40,7 +40,6 @@ class Settings:
     after: float = 4.0
     merge: bool = True
     mode: str = "clips"
-    decode: str = "auto"
     fps: float = 2.0
     tolerance: float = DEFAULT_TOLERANCE
     ignored: list[str] = field(default_factory=lambda: list(DEFAULT_IGNORED))
@@ -106,7 +105,7 @@ def _folder(v) -> Path:
 _READERS = {
     "output": optional(_folder), "subfolder": boolean, "before": seconds,
     "after": seconds, "merge": boolean, "mode": choice("clips", "joined", "both"),
-    "decode": choice("auto", "gpu", "cpu"), "fps": number(0.5, 60), "tolerance": _tolerance,
+    "fps": number(0.5, 60), "tolerance": _tolerance,
     "ignored": texts, "pattern": _pattern, "language": choice("pt", "en"),
     "last_profile": optional(text), "last": optional(_profile), "ocr": choice("cpu", "gpu"),
 }

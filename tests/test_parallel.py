@@ -46,7 +46,7 @@ class FakeReader:
 
 
 def go(frames, reader, cancelled=lambda: False, refine=False, progress=lambda p: None):
-    options = mod.Options(["ALECRIM"], Region(0, 0, 1, 1), 0.0, 100.0, 2.0, 80.0, [], "auto")
+    options = mod.Options(["ALECRIM"], Region(0, 0, 1, 1), 0.0, 100.0, 2.0, 80.0, [])
     return analyze(INFO, options, reader, progress, cancelled,
                    source=lambda *a: iter(frames), refine=refine)
 
@@ -112,7 +112,7 @@ def test_reading_error_stops_at_that_point():
 
 
 def test_kills_are_refined_at_the_same_time(monkeypatch):
-    def crops(info, region, start, end, fps, gpu):
+    def crops(info, region, start, end, fps):
         target = 100 if start < 20 else 200
         for t in np.arange(start, end, 0.25):
             yield float(t), image(target if t >= start + 1 else 0)

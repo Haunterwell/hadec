@@ -154,7 +154,7 @@ def broken(path, *keys, value):
     (("project", "video", "duration"), "x"), (("project", "video", "width"), 0),
     (("project", "video", "path"), ""), (("project", "options", "names"), []),
     (("project", "options", "names"), [3]), (("project", "options", "start"), 99999),
-    (("project", "options", "decode"), "x"), (("project", "result", "completed"), "sim"),
+    (("project", "options", "tolerance"), "x"), (("project", "result", "completed"), "sim"),
     (("project", "result", "kills", 0, "score"), None), (("profile", "nickname"), 7),
     (("profile", "region"), {"x": 5, "y": 0, "w": 1, "h": 1}), (("profile", "aliases"), "x"),
     (("profile", "before"), -3), (("project",), [])])

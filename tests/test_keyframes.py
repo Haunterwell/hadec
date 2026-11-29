@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from hadec.frames import gpu_works, iter_crops, iter_keyframes
+from hadec.frames import iter_crops, iter_keyframes
 from hadec.media import MediaError, keyframe_gap, probe
 from hadec.models import Region
 
@@ -27,15 +27,6 @@ def test_keyframe_content(sample_video):
     key = [f for t, f in iter_keyframes(info, FULL, 9, 13) if abs(t - 12) < .1][0]
     direct = next(iter_crops(info, FULL, 12, 13))[1]
     assert np.abs(key.astype(int) - direct).mean() < 1
-
-
-def test_gpu_keyframes_agree(sample_video):
-    info = probe(sample_video())
-    if not gpu_works(info):
-        pytest.skip("sem decodificação por GPU")
-    cpu = list(iter_keyframes(info, FULL, 9, 15))
-    gpu = list(iter_keyframes(info, FULL, 9, 15, gpu=True))
-    assert [round(t, 1) for t, _ in gpu] == [round(t, 1) for t, _ in cpu]
 
 
 def test_failure(sample_video):

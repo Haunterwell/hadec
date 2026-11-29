@@ -4,12 +4,11 @@ from collections import Counter, deque
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
-from typing import Literal
 
 import numpy as np
 
 from .feed import FeedLine, group_lines, player_kill
-from .frames import changed, gpu_works, iter_crops, iter_keyframes
+from .frames import changed, iter_crops, iter_keyframes
 from .media import MediaError, keyframe_gap
 from .models import Kill, Notice, Region, VideoInfo
 from .names import SAME_TARGET, STRONG, similarity
@@ -30,7 +29,6 @@ class Options:
     fps: float
     tolerance: float
     ignored: list[str]
-    decode: Literal["auto", "gpu", "cpu"]
 
 
 @dataclass(frozen=True)
@@ -41,21 +39,20 @@ class Result:
     common_names: list[str]
 
 
-def default_source(info: VideoInfo, options: Options,
-                   gpu: bool) -> Iterator[tuple[float, np.ndarray]]:
+def default_source(info: VideoInfo, options: Options) -> Iterator[tuple[float, np.ndarray]]:
     last = options.start
     if keyframe_gap(info, options.start, options.end) <= KEYFRAME_LIMIT:
-        for last, image in iter_keyframes(info, options.region, options.start, options.end, gpu):
+        for last, image in iter_keyframes(info, options.region, options.start, options.end):
             yield last, image
         # depois do último quadro-chave ainda pode haver uma kill
         step = 1 / options.fps
         if last + step < options.end and options.end - last <= SILENT_END:
             for last, image in iter_crops(info, options.region, last + step, options.end,
-                                          options.fps, gpu):
+                                          options.fps):
                 yield last, image
     else:
         for last, image in iter_crops(info, options.region, options.start, options.end,
-                                      options.fps, gpu):
+                                      options.fps):
             yield last, image
     if options.end - last > SILENT_END:
         raise MediaError("O vídeo terminou antes do esperado; o arquivo pode estar incompleto",
@@ -74,7 +71,7 @@ def _player_lines(lines: list[FeedLine], options: Options) -> list[tuple[str, st
 
 
 def _refine(info: VideoInfo, options: Options, reader, kill: Kill, before: float,
-            others: list[str], gpu: bool) -> Kill:
+            others: list[str]) -> Kill:
     """Procura o instante em que a linha apareceu, entre a amostra anterior e a da kill.
 
     Uma linha só vale se parecer mais com esta vítima do que com as de kills próximas.
@@ -85,7 +82,7 @@ def _refine(info: VideoInfo, options: Options, reader, kill: Kill, before: float
 
     crops = None
     try:
-        crops = iter_crops(info, options.region, before, kill.time, REFINE_FPS, gpu)
+        crops = iter_crops(info, options.region, before, kill.time, REFINE_FPS)
         for time, image in crops:
             lines = _player_lines(group_lines(reader.read(image)), options)
             if any(is_this(target) for _, target, _ in lines):
@@ -142,10 +139,6 @@ def _read_frames(frames: Iterator, reader, cancelled: Callable[[], bool],
 
 def analyze(info: VideoInfo, options: Options, reader, progress: Callable[[float], None],
             cancelled: Callable[[], bool], source=None, refine: bool = True) -> Result:
-    gpu = options.decode == "gpu"
-    if gpu and not gpu_works(info):
-        raise MediaError("A GPU não conseguiu decodificar este vídeo", "gpu_failed")
-
     tracker = Tracker()
     killers: Counter[str] = Counter()
     warnings: list[Notice] = []
@@ -153,7 +146,7 @@ def analyze(info: VideoInfo, options: Options, reader, progress: Callable[[float
     completed = True
     workers = getattr(reader, "workers", 1)
     length = max(options.end - options.start, 0.001)
-    frames = (source or default_source)(info, options, gpu)
+    frames = (source or default_source)(info, options)
     try:
         for time, lines in _read_frames(frames, reader, cancelled, workers):
             killers.update({line.killer for line in lines})
@@ -181,7 +174,7 @@ def analyze(info: VideoInfo, options: Options, reader, progress: Callable[[float
                 return kill
             others = [k.target for k in kills
                       if k is not kill and abs(k.time - kill.time) <= NEARBY]
-            return _refine(info, options, reader, kill, before, others, gpu)
+            return _refine(info, options, reader, kill, before, others)
 
         with ThreadPoolExecutor(workers) as pool:
             kills = sorted(pool.map(refined, kills), key=lambda k: k.time)

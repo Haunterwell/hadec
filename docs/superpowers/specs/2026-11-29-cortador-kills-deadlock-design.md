@@ -88,7 +88,7 @@ Clipes separados, vídeo único ou ambos. A pasta é escolhida antes da análise
 
 ### Configurações
 
-Uma tela própria reúne os padrões do usuário **[proposta]**: pasta de saída, subpasta por VOD, segundos antes/depois, juntar kills, tipo de saída, decodificação, quadros por segundo, tolerância, objetivos ignorados, padrão dos nomes de arquivo, perfis e idioma (português ou inglês). Há um botão para restaurar os padrões. Ficam em `%APPDATA%`, sobrevivem a atualizações e não exigem editar arquivos. Perfis podem ser exportados e importados.
+Uma tela própria reúne os padrões do usuário **[proposta]**: pasta de saída, subpasta por VOD, segundos antes/depois, juntar kills, tipo de saída, leitura do texto (CPU ou GPU), quadros por segundo, tolerância, objetivos ignorados, padrão dos nomes de arquivo, perfis e idioma (português ou inglês). Há um botão para restaurar os padrões. Ficam em `%APPDATA%`, sobrevivem a atualizações e não exigem editar arquivos. Perfis podem ser exportados e importados.
 
 ## 8. Detecção
 
@@ -134,7 +134,7 @@ Nomes: `ALECRIM_01_01h30m52s_MUSO.mp4`; com várias kills, `ALECRIM_02_01h34m10s
 
 ## 11. Componentes
 
-Python, PySide6, FFmpeg/FFprobe embutidos, RapidOCR com ONNX Runtime, OpenCV, NumPy, RapidFuzz e PyInstaller. **[proposta]** Automático usa a CPU, mais rápida na validação; a GPU é opcional e usada na decodificação por D3D11VA (AMD, NVIDIA e Intel); o OCR roda na CPU ou, por opção do usuário, localiza o texto na placa de vídeo por DirectML (`onnxruntime-directml`), com volta automática à CPU.
+Python, PySide6, FFmpeg/FFprobe embutidos, RapidOCR com ONNX Runtime, OpenCV, NumPy, RapidFuzz e PyInstaller. **[proposta]** A decodificação usa só a CPU (na análise completa a GPU empatou) **[você]**; o OCR roda na CPU ou, por opção do usuário, localiza o texto na placa de vídeo por DirectML (`onnxruntime-directml`), com volta automática à CPU.
 
 Partes separadas e testáveis sem interface: leitura do vídeo, OCR, classificação das linhas, acompanhamento das kills, cálculo dos cortes, exportação e perfis.
 

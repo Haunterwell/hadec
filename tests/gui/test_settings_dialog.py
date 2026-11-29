@@ -13,7 +13,7 @@ from hadec.settings import Profile, Settings
 
 P1 = Profile("A", "NA", ["x"], 90.0, Region(0, 0, .5, .5), 1.0, 2.0)
 P2 = Profile("B", "NB", [], 80.0, None, 8.0, 4.0)
-CUSTOM = Settings(Path("C:/saida"), True, 2.5, 3.5, False, "both", "cpu", 4.0, 75.0,
+CUSTOM = Settings(Path("C:/saida"), True, 2.5, 3.5, False, "both", 4.0, 75.0,
                   ["GUARDIÃO", "ANDADOR"], "{n} {vitima}", "en", [P1, P2], "A")
 
 
@@ -45,7 +45,6 @@ def test_every_field_is_editable(make, tmp_path):
     d.after.setValue(1.5)
     d.merge.setChecked(True)
     d.mode.setCurrentIndex(d.mode.findData("joined"))
-    d.decode.setCurrentIndex(d.decode.findData("gpu"))
     d.ocr.setCurrentIndex(d.ocr.findData("gpu"))
     d.fps.setValue(3)
     d.tolerance.setValue(85)
@@ -53,7 +52,7 @@ def test_every_field_is_editable(make, tmp_path):
     d.pattern.setText("{n}")
     d.language.setCurrentIndex(d.language.findData("pt"))
     v = d.value()
-    assert v == Settings(tmp_path, False, 1.0, 1.5, True, "joined", "gpu", 3.0, 85.0,
+    assert v == Settings(tmp_path, False, 1.0, 1.5, True, "joined", 3.0, 85.0,
                          ["UM", "DOIS"], "{n}", "pt", [P1, P2], "A", ocr="gpu")
     changed = {f.name for f in fields(Settings) if getattr(v, f.name) != getattr(CUSTOM, f.name)}
     assert changed == {f.name for f in fields(Settings)} - {"profiles", "last_profile", "last"}

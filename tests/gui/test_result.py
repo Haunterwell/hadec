@@ -56,8 +56,8 @@ def test_second_button_only_when_mixed(qtbot, session, kills):
 
 
 def test_partial_and_warnings(qtbot, session):
-    d = result_dialog(qtbot, session, [kill(1)], False, [Notice("gpu_failed", "m", {})])
-    assert "parcial" in d.text.text().casefold() and "GPU" in d.warnings.text()
+    d = result_dialog(qtbot, session, [kill(1)], False, [Notice("ocr_no_gpu", "m", {})])
+    assert "parcial" in d.text.text().casefold() and "placa de vídeo" in d.warnings.text()
 
 
 @pytest.mark.parametrize("button, choice", [("all_button", "all"), ("confirmed_button", "confirmed"),

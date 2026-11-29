@@ -28,7 +28,7 @@ def session(tmp_path):
 def test_ready(session):
     assert session.problems() == []
     o = session.options()
-    assert (o.names, o.start, o.end, o.decode) == (["ALECRIM"], 0.0, 100.0, "auto")
+    assert (o.names, o.start, o.end) == (["ALECRIM"], 0.0, 100.0)
 
 
 def test_each_problem(session, tmp_path, monkeypatch):

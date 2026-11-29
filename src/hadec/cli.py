@@ -84,7 +84,7 @@ def _analyze(a: argparse.Namespace) -> int:
     info = probe(a.video)
     check_target(a.project, a.video)
     options = Options([a.name, *a.alias], a.region, a.start, min(a.end or info.duration, info.duration),
-                      a.fps, a.tolerance, DEFAULT_IGNORED + a.ignore, a.decode)
+                      a.fps, a.tolerance, DEFAULT_IGNORED + a.ignore)
     if not 0 <= options.start < options.end:
         raise MediaError("O trecho a analisar é inválido")
     def progress(p: float) -> None:
@@ -183,7 +183,6 @@ def _parser() -> argparse.ArgumentParser:
     q.add_argument("--end", type=float)
     q.add_argument("--fps", type=_positive, default=2.0)
     q.add_argument("--ocr", choices=["cpu", "gpu"], default="cpu")
-    q.add_argument("--decode", choices=["auto", "gpu", "cpu"], default="auto")
     q.set_defaults(run=_analyze)
 
     q = sub.add_parser("export")

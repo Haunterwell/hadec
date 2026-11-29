@@ -121,7 +121,7 @@ class Reader:
 
 def test_analysis_tells_when_the_gpu_was_not_used():
     info = VideoInfo("v.mp4", 10.0, 1920, 1080, 60.0, "h264", "aac")
-    options = Options(["A"], Region(0, 0, 1, 1), 0.0, 10.0, 2.0, 80.0, [], "auto")
+    options = Options(["A"], Region(0, 0, 1, 1), 0.0, 10.0, 2.0, 80.0, [])
     note = Notice("ocr_no_gpu", "x")
     for reader, expected in ((Reader(note), [note]), (Reader(), [])):
         r = analyze(info, options, reader, lambda p: None, lambda: False, source=lambda *a: iter([]))

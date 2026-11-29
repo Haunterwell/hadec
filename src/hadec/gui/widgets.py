@@ -119,10 +119,6 @@ def ocr_options() -> list[tuple[str, str]]:
     return [(tr("ocr.cpu"), "cpu"), (tr("ocr.gpu"), "gpu")]
 
 
-def decode_options() -> list[tuple[str, str]]:
-    return [(tr("decode.auto"), "auto"), (tr("decode.gpu"), "gpu"), (tr("decode.cpu"), "cpu")]
-
-
 def plain(text: str = "") -> QLabel:
     """Rótulo para nomes e caminhos, que nunca são HTML."""
     label = QLabel(text)

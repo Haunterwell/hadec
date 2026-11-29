@@ -10,7 +10,6 @@ from hadec import settings as store
 from hadec.analyze import Result
 from hadec.gui.main_window import MainWindow, SharedReader, remaining
 from hadec.i18n import tr
-from hadec.media import MediaError
 from hadec.models import Kill, Notice, Region
 from hadec.settings import Profile, Settings
 
@@ -216,30 +215,6 @@ def test_no_drop_while_running(make, sample_video, qtbot):
     qtbot.waitUntil(lambda: bool(w.shown), timeout=5000)
 
 
-GPU = MediaError("gpu", "gpu_failed")
-
-
-def test_gpu_fallback_yes(make, sample_video, qtbot):
-    fake = FakeAnalyze(error=[GPU])
-    w = make(fake, ready=sample_video())
-    w.decode.setCurrentIndex(w.decode.findData("gpu"))
-    w.answers.append(True)
-    w.analyze_button.click()
-    qtbot.waitUntil(lambda: bool(w.shown), timeout=5000)
-    assert [o.decode for _, o, _ in fake.calls] == ["gpu", "cpu"]
-
-
-def test_gpu_fallback_no(make, sample_video, qtbot):
-    fake = FakeAnalyze(error=[GPU])
-    w = make(fake, ready=sample_video())
-    w.decode.setCurrentIndex(w.decode.findData("gpu"))
-    w.answers.append(False)
-    w.analyze_button.click()
-    qtbot.waitUntil(lambda: bool(w.questions), timeout=5000)
-    qtbot.waitUntil(lambda: not w.running(), timeout=5000)
-    assert len(fake.calls) == 1 and not w.shown and w.analyze_button.isEnabled()
-
-
 def test_failure_is_shown(make, sample_video, qtbot):
     fake = FakeAnalyze(error=[RuntimeError("quebrou")])
     w = make(fake, ready=sample_video())
@@ -291,11 +266,10 @@ def test_saved_on_close(make, sample_video, tmp_path):
     w.before.setValue(3.5)
     w.merge.setChecked(False)
     w.mode.setCurrentIndex(w.mode.findData("both"))
-    w.decode.setCurrentIndex(w.decode.findData("cpu"))
     w.close()
     s, restored = store.load(w.settings_path)
-    assert (s.before, s.merge, s.mode, s.decode, s.output, restored) == (
-        3.5, False, "both", "cpu", tmp_path, False)
+    assert (s.before, s.merge, s.mode, s.output, restored) == (
+        3.5, False, "both", tmp_path, False)
 
 
 def test_profile_seconds_do_not_become_defaults(make, tmp_path):

@@ -49,7 +49,7 @@ def test_every_error_code_has_text():
         for call in re.findall(r"(?:MediaError|Notice)\((.*?)\)\s*(?:from|\n|\))", text, re.S):
             codes |= set(re.findall(r'(?:^|[\s(,])"([a-z0-9_]+)"', call))
     known = {"tool_missing", "unreadable", "not_video", "decode_failed", "damaged", "truncated",
-             "gpu_failed", "no_folder", "disk_space", "no_permission", "bad_project",
+             "no_folder", "disk_space", "no_permission", "bad_project",
              "project_target", "output_mismatch", "internal", "not_16_9", "wrong_video"}
     assert known <= codes
     for code in known | {"error"}:

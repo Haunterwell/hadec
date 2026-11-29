@@ -25,7 +25,7 @@ K = Kill(6.0, "ALECRIM", "MUSO", True, 5, 100)
 
 def options(end=30.0, **k):
     base = dict(names=["ALECRIM"], region=FULL, start=0.0, end=end, fps=2.0, tolerance=80.0,
-                ignored=[], decode="auto")
+                ignored=[])
     return Options(**(base | k))
 
 
@@ -103,7 +103,7 @@ def test_speech_is_still_ignored():
 
 # I4
 def test_tail_after_last_keyframe_is_sampled(sample_video):
-    times = [t for t, _ in default_source(probe(sample_video()), options(end=13.5), False)]
+    times = [t for t, _ in default_source(probe(sample_video()), options(end=13.5))]
     assert times[-1] >= 13.0 and times == sorted(set(times))
 
 
@@ -151,7 +151,7 @@ def test_refine_ignores_a_similar_line(monkeypatch):
             return [TextBox(t, x, 10 + 30 * n, 60, 9, 1.0) for n, target in enumerate(shown)
                     for t, x in (("ALECRIM", 10), (target, 150))]
 
-    def crops(info, region, start, end, fps, gpu):
+    def crops(info, region, start, end, fps):
         for t in np.arange(start, end, 0.25):
             yield float(t), image(200 if t >= 5.5 else 50)
 

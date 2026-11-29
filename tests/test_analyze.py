@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +15,7 @@ INFO = VideoInfo(Path("vod.mp4"), 100.0, 1920, 1080, 60.0, "h264", "aac")
 
 def options(**k):
     base = dict(names=["ALECRIM"], region=Region(0, 0, 1, 1), start=0.0, end=100.0, fps=2.0,
-                tolerance=80.0, ignored=["BOLSA DE ALMAS"], decode="auto")
+                tolerance=80.0, ignored=["BOLSA DE ALMAS"])
     return Options(**(base | k))
 
 
@@ -42,7 +43,7 @@ KILL = {100: [("ALECRIM", "MUSO")], 200: [("ALECRIM", "PAPAIA")]}
 def run(frames, reader=None, opts=None, cancelled=lambda: False, refine=False):
     reader = reader or FakeReader(KILL)
     return analyze(INFO, opts or options(), reader, lambda p: None, cancelled,
-                   source=lambda info, o, gpu: iter(frames), refine=refine)
+                   source=lambda info, o: iter(frames), refine=refine)
 
 
 def test_finds_kill_and_ignores_death():
@@ -87,20 +88,6 @@ def test_progress_reaches_one():
     assert got == sorted(got) and got[-1] == 1.0 and 0.5 in got
 
 
-def test_auto_uses_cpu(monkeypatch):
-    monkeypatch.setattr(mod, "gpu_works", lambda info: pytest.fail("não deve testar a GPU"))
-    used = []
-    analyze(INFO, options(), FakeReader({}), lambda p: None, lambda: False,
-            source=lambda info, o, gpu: used.append(gpu) or iter([]), refine=False)
-    assert used == [False]
-
-
-def test_gpu_that_fails_is_not_swapped(monkeypatch):
-    monkeypatch.setattr(mod, "gpu_works", lambda info: False)
-    with pytest.raises(MediaError):
-        run([], opts=options(decode="gpu"))
-
-
 def test_common_names_when_empty():
     reader = FakeReader({100: [("TOMILHO", "MUSO")]})
     r = run([(0, image(100)), (2, image(100))], reader)
@@ -111,15 +98,15 @@ def test_short_gap_uses_keyframes(monkeypatch):
     monkeypatch.setattr(mod, "keyframe_gap", lambda *a: 2.0)
     monkeypatch.setattr(mod, "iter_keyframes", lambda *a: iter([(99.8, "chave")]))
     monkeypatch.setattr(mod, "iter_crops", lambda *a: iter([(99.5, "fps")]))
-    assert list(mod.default_source(INFO, options(), False)) == [(99.8, "chave")]
+    assert list(mod.default_source(INFO, options())) == [(99.8, "chave")]
     monkeypatch.setattr(mod, "keyframe_gap", lambda *a: 5.0)
-    assert list(mod.default_source(INFO, options(), False)) == [(99.5, "fps")]
+    assert list(mod.default_source(INFO, options())) == [(99.5, "fps")]
 
 
 def test_refine_moves_to_first_appearance(monkeypatch):
     asked = []
 
-    def crops(info, region, start, end, fps, gpu):
+    def crops(info, region, start, end, fps):
         asked.append((start, end))
         for t in np.arange(start, end, 0.25):
             yield float(t), image(100 if t >= 11.25 else 0)
@@ -155,3 +142,12 @@ def test_project_invalid(tmp_path):
 
 def test_result_type():
     assert isinstance(run([]), Result)
+
+
+def test_project_saved_with_the_old_decoding_choice(tmp_path):
+    r, p = run([(0, image(100)), (2, image(100))]), tmp_path / "a.json"
+    save_project(p, INFO, options(), r)
+    data = json.loads(p.read_text(encoding="utf-8"))
+    data["options"]["decode"] = "gpu"
+    p.write_text(json.dumps(data), encoding="utf-8")
+    assert load_project(p) == (INFO, options(), r)

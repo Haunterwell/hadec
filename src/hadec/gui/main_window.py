@@ -27,7 +27,7 @@ from .region_dialog import RegionDialog
 from .result_dialog import ExportDialog, ResultDialog, no_kills_text
 from .review import ReviewWindow
 from .settings_dialog import SettingsDialog
-from .widgets import (CalmCombo, CalmSpin, TimeSpin, choose, clock, combo, decode_options,
+from .widgets import (CalmCombo, CalmSpin, TimeSpin, choose, clock, combo,
                       fit, mode_options, plain, seconds_spin)
 from .worker import Jobs, Worker, finish_all
 
@@ -262,14 +262,8 @@ class MainWindow(QMainWindow):
     def _output_group(self) -> QGroupBox:
         group = QGroupBox(tr("main.output_group"))
         self.output, row = self._path_row(tr("main.output"), self.choose_output)
-        self.decode = combo(decode_options(), tr("main.decode"))
-        decode = QHBoxLayout()
-        decode.addWidget(self.decode)
-        decode.addStretch(1)
         form = QFormLayout(group)
         form.addRow(tr("main.output"), row)
-        form.addRow(tr("main.decode"), decode)
-        self.decode.currentIndexChanged.connect(self._changed)
         return group
 
     # --- sessão para a tela ---
@@ -298,7 +292,6 @@ class MainWindow(QMainWindow):
             self.after.setValue(s.after)
             self.merge.setChecked(settings.merge)
             choose(self.mode, settings.mode)
-            choose(self.decode, settings.decode)
             self.output.setText(str(settings.output) if settings.output else "")
         finally:
             self._loading = False
@@ -338,7 +331,7 @@ class MainWindow(QMainWindow):
         s.aliases = [a.strip() for a in self.aliases.text().split(",") if a.strip()]
         s.tolerance = self.tolerance.value()
         s.settings = replace(s.settings, merge=self.merge.isChecked(),
-                             mode=self.mode.currentData(), decode=self.decode.currentData())
+                             mode=self.mode.currentData())
         self.refresh(quick=True)
 
     def _seconds_changed(self, *_) -> None:
@@ -601,9 +594,6 @@ class MainWindow(QMainWindow):
         self.refresh()
         if self._closing:
             self.close()
-        elif n.code == "gpu_failed":
-            if self.ask(tr("main.gpu_ask")):
-                self._run(replace(options, decode="cpu"))
         else:
             self.show_error(notice(n))
 

@@ -21,7 +21,7 @@ from hadec.project import load_project, save_project
 FULL = Region(0, 0, 1, 1)
 K = Kill(6.0, "ALECRIM", "MUSO", True, 5, 100)
 INFO = VideoInfo(Path("C:/vod.mp4"), 100.0, 1920, 1080, 60.0, "h264", "aac")
-OPTIONS = Options(["ALECRIM"], FULL, 0.0, 100.0, 2.0, 80.0, DEFAULT_IGNORED, "auto")
+OPTIONS = Options(["ALECRIM"], FULL, 0.0, 100.0, 2.0, 80.0, DEFAULT_IGNORED)
 
 
 def image(v):

@@ -16,7 +16,7 @@ PROFILE = Profile("Streamer", "ALECRIM", ["ALECRIM2"], 85.0, Region(0, 0.17, 0.2
 def test_defaults():
     s = Settings.defaults()
     assert (s.before, s.after, s.merge, s.tolerance, s.fps) == (8.0, 4.0, True, 80.0, 2.0)
-    assert (s.decode, s.mode, s.subfolder, s.output) == ("auto", "clips", False, None)
+    assert (s.mode, s.subfolder, s.output) == ("clips", False, None)
     assert s.ignored == DEFAULT_IGNORED and s.profiles == [] and s.last_profile is None
     assert s.pattern == "{jogador}_{n}_{tempo}_{vitima}" and s.language in ("pt", "en")
 
@@ -29,7 +29,7 @@ def test_path(monkeypatch, tmp_path):
 def test_roundtrip(tmp_path):
     p = tmp_path / "nova" / "settings.json"
     s = replace(Settings.defaults(), output=Path("C:/Vídeos"), subfolder=True, before=0.5,
-                mode="both", decode="gpu", language="en", ignored=["X"], profiles=[PROFILE],
+                mode="both", language="en", ignored=["X"], profiles=[PROFILE],
                 last_profile="Streamer", pattern="{n}")
     save(p, s)
     assert load(p) == (s, False)
@@ -52,7 +52,7 @@ def test_bad_fields_fall_back_one_by_one(tmp_path):
     p = tmp_path / "settings.json"
     save(p, replace(Settings.defaults(), after=9.0))
     data = json.loads(p.read_text(encoding="utf-8"))
-    data |= {"before": 90, "mode": "x", "decode": 3, "fps": 0, "tolerance": "a", "ignored": "x",
+    data |= {"before": 90, "mode": "x", "fps": 0, "tolerance": "a", "ignored": "x",
              "pattern": "{x}", "language": "fr", "merge": "sim", "novo": 1, "profiles": [{"a": 1}],
              "output": 5, "last_profile": 7}
     p.write_text(json.dumps(data), encoding="utf-8")
@@ -130,3 +130,13 @@ def test_text_reading_device(tmp_path):
     del data["ocr"]  # configuração de antes desta opção
     p.write_text(json.dumps(data), encoding="utf-8")
     assert load(p)[0].ocr == "cpu" and not load(p)[1]
+
+
+def test_settings_saved_with_the_old_decoding_choice(tmp_path):
+    p = tmp_path / "s.json"
+    save(p, replace(Settings.defaults(), after=9.0))
+    data = json.loads(p.read_text(encoding="utf-8"))
+    p.write_text(json.dumps(data | {"decode": "gpu"}), encoding="utf-8")
+    assert load(p) == (replace(Settings.defaults(), after=9.0), False)
+    save(p, load(p)[0])
+    assert "decode" not in json.loads(p.read_text(encoding="utf-8"))

@@ -6,7 +6,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .analyze import Options, Result
-from .checks import BAD, boolean, choice, number, optional, region, text, texts, whole
+from .checks import BAD, boolean, number, optional, region, text, texts, whole
 from .media import MediaError
 from .models import Kill, Notice, VideoInfo
 
@@ -59,8 +59,7 @@ def parse(data: dict) -> tuple[VideoInfo, Options, Result]:
     if not names or not all(n.strip() for n in names) or start >= end or start >= video.duration:
         raise ValueError
     options = Options(names, region(o["region"]), start, end, number(0.001, 60)(o["fps"]),
-                      number(0, 100)(o["tolerance"]), texts(o["ignored"]),
-                      choice("auto", "gpu", "cpu")(o["decode"]))
+                      number(0, 100)(o["tolerance"]), texts(o["ignored"]))
     r = data["result"]
     result = Result([parse_kill(k, video) for k in r["kills"]], boolean(r["completed"]),
                     [_notice(w) for w in r["warnings"]], texts(r["common_names"]))

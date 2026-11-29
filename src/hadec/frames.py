@@ -13,19 +13,7 @@ import numpy as np
 from .media import NO_WINDOW, MediaError, find_tool
 from .models import Region, VideoInfo
 
-_GPU = ["-hwaccel", "d3d11va", "-hwaccel_output_format", "d3d11"]
-_GPU_FILTER = "hwdownload,format=nv12,"
 _PTS = re.compile(rb"pts_time:\s*(-?[\d.]+)")
-
-
-def gpu_works(info: VideoInfo) -> bool:
-    cmd = [str(find_tool("ffmpeg")), "-v", "error", *_GPU, "-i", str(info.path), "-t", "1",
-           "-map", "0:v:0", "-vf", _GPU_FILTER + "null", "-f", "null", "-"]
-    try:
-        r = subprocess.run(cmd, capture_output=True, timeout=30, creationflags=NO_WINDOW)
-    except subprocess.TimeoutExpired:
-        return False
-    return r.returncode == 0
 
 
 def _pixels(region: Region, info: VideoInfo) -> tuple[int, int, int, int]:
@@ -73,19 +61,19 @@ def _stream(cmd: list[str], w: int, h: int, name: str,
         proc.stderr.close()
 
 
-def _command(info: VideoInfo, start: float, end: float, gpu: bool, level: str, pre: list[str],
+def _command(info: VideoInfo, start: float, end: float, level: str, pre: list[str],
              filters: str, post: list[str]) -> list[str]:
     return [str(find_tool("ffmpeg")), "-hide_banner", "-nostats", "-v", f"level+{level}", "-nostdin",
-            *(_GPU if gpu else []), *pre, "-ss", f"{start:.6f}", "-i", str(info.path),
+            *pre, "-ss", f"{start:.6f}", "-i", str(info.path),
             "-t", f"{end - start:.6f}", "-map", "0:v:0",
-            "-vf", (_GPU_FILTER if gpu else "") + filters, *post,
+            "-vf", filters, *post,
             "-pix_fmt", "bgr24", "-f", "rawvideo", "-"]
 
 
 def iter_crops(info: VideoInfo, region: Region, start: float, end: float,
-               fps: float = 2.0, gpu: bool = False) -> Iterator[tuple[float, np.ndarray]]:
+               fps: float = 2.0) -> Iterator[tuple[float, np.ndarray]]:
     x, y, w, h = _pixels(region, info)
-    cmd = _command(info, start, end, gpu, "error", [],
+    cmd = _command(info, start, end, "error", [],
                    f"fps={fps}:round=up,crop={w}:{h}:{x}:{y}", [])
     for n, image in enumerate(_stream(cmd, w, h, info.path.name)):
         # round=up entrega o quadro do horário exato; a sobra após o fim é descartada
@@ -93,8 +81,8 @@ def iter_crops(info: VideoInfo, region: Region, start: float, end: float,
             yield start + n / fps, image
 
 
-def iter_keyframes(info: VideoInfo, region: Region, start: float, end: float,
-                   gpu: bool = False) -> Iterator[tuple[float, np.ndarray]]:
+def iter_keyframes(info: VideoInfo, region: Region, start: float,
+                   end: float) -> Iterator[tuple[float, np.ndarray]]:
     """Só os quadros-chave, com o horário real de cada um."""
     x, y, w, h = _pixels(region, info)
     times: queue.Queue[float] = queue.Queue()
@@ -107,7 +95,7 @@ def iter_keyframes(info: VideoInfo, region: Region, start: float, end: float,
             times.put(float(found[1]))
         return True
 
-    cmd = _command(info, start, end, gpu, "info", ["-skip_frame", "nokey"],
+    cmd = _command(info, start, end, "info", ["-skip_frame", "nokey"],
                    f"crop={w}:{h}:{x}:{y},showinfo=checksum=0", ["-fps_mode", "passthrough"])
     for image in _stream(cmd, w, h, info.path.name, on_line):
         try:
@@ -119,7 +107,7 @@ def iter_keyframes(info: VideoInfo, region: Region, start: float, end: float,
 
 def grab_frame(info: VideoInfo, time: float) -> np.ndarray:
     x, y, w, h = _pixels(Region(0, 0, 1, 1), info)
-    cmd = _command(info, time, time + 1, False, "error", [], f"crop={w}:{h}:{x}:{y}",
+    cmd = _command(info, time, time + 1, "error", [], f"crop={w}:{h}:{x}:{y}",
                    ["-frames:v", "1"])
     frames = _stream(cmd, w, h, info.path.name)
     try:

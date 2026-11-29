@@ -30,7 +30,7 @@ def project(sample_video, tmp_path):
     def make(kills):
         video = sample_video()
         path = tmp_path / "p.json"
-        options = Options(["ALECRIM"], Region(0, 0, 1, 1), 0, 30, 2, 80, [], "auto")
+        options = Options(["ALECRIM"], Region(0, 0, 1, 1), 0, 30, 2, 80, [])
         save_project(path, probe(video), options, Result(kills, True, [], []))
         out = tmp_path / "saida"
         out.mkdir()

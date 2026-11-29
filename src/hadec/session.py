@@ -119,7 +119,7 @@ class Session:
         names = list(dict.fromkeys(n.strip() for n in [self.nickname, *self.aliases] if n.strip()))
         s = self.settings
         return Options(names, self.region, self.start, min(self.end, self.video.duration), s.fps,
-                       self.tolerance, list(s.ignored), s.decode)
+                       self.tolerance, list(s.ignored))
 
     # --- resultado ---
 
