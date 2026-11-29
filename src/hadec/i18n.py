@@ -52,6 +52,26 @@ _BOTH = {
     "summary": ("{player} fez {kills}: {confirmed} e {doubtful} ({clips}).",
                 "{player} got {kills}: {confirmed} and {doubtful} ({clips})."),
     "summary.partial": ("Contagem parcial.", "Partial count."),
+    # marcar área
+    "common.cancel": ("Cancelar", "Cancel"),
+    "region.title": ("Área do killfeed", "Kill feed area"),
+    "region.hint": ("Arraste um retângulo sobre o killfeed. Escolha um instante em que ele apareça e "
+                    "clique em Testar.",
+                    "Drag a rectangle over the kill feed. Pick a moment when it is visible and click "
+                    "Test."),
+    "region.time": ("Instante", "Moment"),
+    "region.test": ("Testar", "Test"),
+    "region.use": ("Usar esta área", "Use this area"),
+    "region.read": ("Texto lido", "Text read"),
+    "region.lines": ("Linhas do killfeed", "Kill feed lines"),
+    "region.loading": ("Carregando o quadro…", "Loading the frame…"),
+    "region.reading": ("Lendo…", "Reading…"),
+    "region.nothing": ("Nenhuma linha do killfeed foi encontrada nesta área.",
+                       "No kill feed line was found in this area."),
+    "region.kill": ("kill do jogador", "player's kill"),
+    "region.death": ("morte do jogador", "player's death"),
+    "region.objective": ("objetivo ignorado", "ignored objective"),
+    "region.other": ("outra linha", "other line"),
 }
 
 TEXTS = {"pt": {k: v[0] for k, v in _BOTH.items()}, "en": {k: v[1] for k, v in _BOTH.items()}}

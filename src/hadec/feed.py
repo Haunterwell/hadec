@@ -77,3 +77,12 @@ def player_kill(line: FeedLine, names: list[str], tolerance: float,
     if score < tolerance or best_match(line.target, ignored) >= _OBJECTIVE:
         return None
     return score
+
+
+def classify(line: FeedLine, names: list[str], tolerance: float, ignored: list[str]) -> str:
+    """Como a linha é entendida: kill, death, objective ou other."""
+    if player_kill(line, names, tolerance, ignored) is not None:
+        return "kill"
+    if best_match(line.target, ignored) >= _OBJECTIVE:
+        return "objective"
+    return "death" if best_match(line.target, names) >= tolerance else "other"

@@ -137,3 +137,9 @@ def changed(previous: np.ndarray | None, current: np.ndarray) -> bool:
         return True
     diff = cv2.absdiff(previous, current).max(axis=2)
     return float((diff > 30).mean()) > 0.002
+
+
+def cut_out(image: np.ndarray, region: Region, info: VideoInfo) -> np.ndarray:
+    """O mesmo recorte que a análise usa, tirado de um quadro inteiro."""
+    x, y, w, h = _pixels(region, info)
+    return image[y:y + h, x:x + w].copy()

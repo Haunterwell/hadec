@@ -1,0 +1,76 @@
+"""Peças pequenas usadas por várias telas."""
+
+import cv2
+import numpy as np
+from PySide6.QtGui import QImage, QPixmap, QValidator
+from PySide6.QtWidgets import QDoubleSpinBox
+
+from ..cuts import MAX_SECONDS
+
+
+def clock(seconds: float) -> str:
+    s, tenths = divmod(round(seconds * 10), 10)
+    text = f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}"
+    return f"{text}.{tenths}" if tenths else text
+
+
+def _seconds(text: str) -> float:
+    parts = text.strip().replace(",", ".").split(":")
+    if len(parts) > 3:
+        raise ValueError(text)
+    total = 0.0
+    for part in parts:
+        total = total * 60 + float(part)
+    return total
+
+
+class TimeSpin(QDoubleSpinBox):
+    """Horário no formato h:mm:ss; aceita também mm:ss ou só segundos."""
+
+    def __init__(self, maximum: float = 0.0, parent=None):
+        super().__init__(parent)
+        self.setDecimals(3)
+        self.setMaximum(maximum)
+        self.setKeyboardTracking(False)
+
+    def textFromValue(self, value: float) -> str:
+        return clock(value)
+
+    def valueFromText(self, text: str) -> float:
+        try:
+            return _seconds(text)
+        except ValueError:
+            return self.value()
+
+    def validate(self, text: str, pos: int):
+        if any(c not in "0123456789:., " for c in text):
+            return QValidator.State.Invalid, text, pos
+        try:
+            ok = _seconds(text) <= self.maximum() + 0.1
+        except ValueError:
+            ok = False
+        return (QValidator.State.Acceptable if ok else QValidator.State.Intermediate), text, pos
+
+    def fixup(self, text: str) -> str:
+        try:
+            return clock(min(_seconds(text), self.maximum()))
+        except ValueError:
+            return clock(self.value())
+
+
+def seconds_spin(value: float = 0.0) -> QDoubleSpinBox:
+    """Segundos antes/depois: 0 a 60 em passos de 0,5."""
+    spin = QDoubleSpinBox()
+    spin.setRange(0, MAX_SECONDS)
+    spin.setSingleStep(0.5)
+    spin.setDecimals(1)
+    spin.setSuffix(" s")
+    spin.setValue(value)
+    return spin
+
+
+def to_pixmap(image: np.ndarray) -> QPixmap:
+    rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    h, w = rgb.shape[:2]
+    # copy(): o QImage não guarda a memória do numpy
+    return QPixmap.fromImage(QImage(rgb.data, w, h, 3 * w, QImage.Format.Format_RGB888).copy())
