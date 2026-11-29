@@ -1,0 +1,96 @@
+# HADEC tutorial
+
+**English** | [Português](TUTORIAL.md) | [Back to the README](../README.en.md)
+
+The pictures use an invented video and invented names.
+
+## 1. Have the VOD on your PC
+
+HADEC works with an **MP4** file you already downloaded. Use your own videos or videos you have permission to use.
+
+Better quality means better reading: prefer 1080p.
+
+## 2. Choose the video and the player
+
+![Main window](img/1-main-en.png)
+
+1. Drag the MP4 to the window or click **Choose…**.
+2. In **From** and **to**, keep the whole video or pick a part. A short part is good for a first test.
+3. In **Nickname**, type the name as shown in the kill feed.
+4. In **Other names**, put other nicks of the same person, separated by commas (optional).
+
+**Tolerance** is the minimum similarity between the text read and the nickname. The default, 80, usually works. If kills are missing, lower it a little; if you get someone else's kills, raise it.
+
+## 3. Mark the kill feed area
+
+Click **Mark area and test…**.
+
+![Kill feed area](img/2-area-en.png)
+
+1. In **Moment**, go to a point where the kill feed is visible.
+2. Drag a rectangle over it. Fit every line, without much extra room: a smaller area is read faster.
+3. Click **Test** and check the result:
+   - **player's kill**: will be cut;
+   - **ignored objective**: a structure or event, not counted;
+   - **player's death** and **other line**: not counted.
+4. Click **Use this area**.
+
+**Save profile…** keeps the nick, the area and the seconds for next time.
+
+## 4. Set the cuts
+
+- **Before the kill** and **After the kill**: seconds on each side.
+- **Merge nearby kills**: two kills in a row become one clip.
+- **Create**: separate clips, a single video or both.
+- **Output folder**: where the clips are saved.
+
+## 5. Analyze
+
+Click **Analyze** and follow the progress. You can cancel: the kills already found are kept.
+
+At the end, HADEC tells you how many kills it found and asks:
+
+![Question](img/3-question-en.png)
+
+- **Cut all**: exports everything.
+- **Confirmed only**: shown when there are doubtful kills, and leaves them out.
+- **Choose which…**: opens the review.
+- **Not now**: the analysis is saved. To return to it, use **File → Open previous analysis…**.
+
+A kill is **doubtful** when the name was read with little certainty. Check it before cutting.
+
+## 6. Choose and adjust the kills
+
+![Review](img/4-review-en.png)
+
+- Click a kill to see the moment in the video.
+- Uncheck **Cut** on the ones you don't want.
+- Change the seconds **Before** and **After** for each one.
+- One is missing? Stop the video at that moment and click **Add kill here**.
+- **Real start** shows where the cut begins. It is the previous keyframe, so no quality is lost.
+
+Click **Export marked**.
+
+## 7. Done
+
+![Exported](img/5-exported-en.png)
+
+Click **Open folder** to see the clips. The original video is not changed, and existing files are not replaced.
+
+## Make it faster
+
+![Settings](img/6-settings-en.png)
+
+In **Settings → Settings… → Analysis**, change **Text reading (OCR)** to **Graphics card (GPU)**. If the card fails or is slower, HADEC uses the CPU and tells you.
+
+## Common problems
+
+| Problem | What to do |
+|---|---|
+| No kills found | Check the nickname and the area with **Test**. The result shows the most read names. |
+| A structure counted as a kill | Add the text, as shown in the kill feed, to **Ignored objectives**. |
+| Your game is not in Portuguese | Add the objective names in your language to **Ignored objectives**. |
+| The kill feed moves during the VOD | Analyze it in parts and mark the area in each one. |
+| "ended early" | The file may be incomplete: download it again. |
+| The program closed by itself with the GPU on | Open it again, go back to **CPU** and update the card's driver. |
+| Windows warned when installing | The installer is not signed. Check the SHA-256, as the [README](../README.en.md) explains. |

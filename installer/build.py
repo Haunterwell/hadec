@@ -78,7 +78,7 @@ def main() -> None:
                    check=True)
     setup = DIST / f"HADEC-Setup-{version}.exe"
     digest = hashlib.sha256(setup.read_bytes()).hexdigest()
-    (DIST / f"{setup.name}.sha256").write_text(f"{digest} *{setup.name}\n", encoding="ascii")
+    (DIST / f"{setup.name}.sha256").write_bytes(f"{digest} *{setup.name}\n".encode())
     print(setup, f"{setup.stat().st_size / 1e6:.0f} MB", digest)
 
 
