@@ -31,3 +31,10 @@ PC: Ryzen 5 7500X3D, Radeon RX 9060 XT. Sem nicknames nem imagens, por privacida
 3. Alvo = segundo texto com letras, não o último; limitar a área à largura das placas.
 4. Ampliar a lista de objetivos ignorados com os textos acima.
 5. Automático = CPU; a GPU segue opcional.
+
+## Aceitação do motor (Tarefa 11)
+O usuário confirmou que o trecho tem 4 kills.
+- Resultado: 4 de 4 achadas, todas confirmadas, 0 falsas. Amostra pequena: não comprova a meta de 95% em geral. Faltam as VODs de outros streamers.
+- Análise de 17 min por quadros-chave: CPU 92,8 s (11,0x o tempo real); GPU 92,4 s (11,0x).
+- Exportação de 4 clipes e 1 vídeo único: 6,4 s. Os pacotes de vídeo dos 4 clipes são idênticos aos da VOD; resolução, codec e FPS mantidos; todos decodificam sem erro.
+- Cada clipe começou de 0,3 a 1,8 s antes do pedido, no quadro-chave anterior.
