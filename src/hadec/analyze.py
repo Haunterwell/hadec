@@ -1,7 +1,8 @@
 """Percorre o vídeo e devolve as kills do jogador."""
 
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -98,6 +99,47 @@ def _refine(info: VideoInfo, options: Options, reader, kill: Kill, before: float
     return kill
 
 
+class _Cancelled(Exception):
+    pass
+
+
+def _read_frames(frames: Iterator, reader, cancelled: Callable[[], bool],
+                 workers: int) -> Iterator[tuple[float, list[FeedLine]]]:
+    """Lê vários quadros ao mesmo tempo e devolve as linhas na ordem do vídeo.
+
+    Se o vídeo falhar ou o usuário cancelar, os quadros já recebidos saem antes do erro.
+    """
+    waiting: deque[tuple[float, Future]] = deque()
+    previous = future = error = None
+    pool = ThreadPoolExecutor(workers)
+    try:
+        frames = iter(frames)
+        while True:
+            try:
+                item = next(frames, None)
+                if item is None:
+                    break
+                if cancelled():
+                    raise _Cancelled
+                time, image = item
+                if changed(previous, image):
+                    future, previous = pool.submit(reader.read, image), image
+            except Exception as e:
+                error = e
+                break
+            waiting.append((time, future))
+            while waiting and (len(waiting) >= 2 * workers or waiting[0][1].done()):
+                t, f = waiting.popleft()
+                yield t, group_lines(f.result())
+        while waiting:
+            t, f = waiting.popleft()
+            yield t, group_lines(f.result())
+        if error:
+            raise error
+    finally:
+        pool.shutdown(cancel_futures=True)
+
+
 def analyze(info: VideoInfo, options: Options, reader, progress: Callable[[float], None],
             cancelled: Callable[[], bool], source=None, refine: bool = True) -> Result:
     gpu = options.decode == "gpu"
@@ -109,21 +151,17 @@ def analyze(info: VideoInfo, options: Options, reader, progress: Callable[[float
     warnings: list[Notice] = []
     times: list[float] = []
     completed = True
-    previous = None
-    lines: list[FeedLine] = []
+    workers = getattr(reader, "workers", 1)
     length = max(options.end - options.start, 0.001)
     frames = (source or default_source)(info, options, gpu)
     try:
-        for time, image in frames:
-            if cancelled():
-                completed = False
-                break
-            if changed(previous, image):
-                lines, previous = group_lines(reader.read(image)), image
+        for time, lines in _read_frames(frames, reader, cancelled, workers):
             killers.update({line.killer for line in lines})
             tracker.add(time, _player_lines(lines, options))
             times.append(time)
             progress(min(1.0, max(0.0, (time - options.start) / length)))
+    except _Cancelled:
+        completed = False
     except MediaError as e:
         completed = False
         warnings.append(e.notice())
@@ -137,16 +175,16 @@ def analyze(info: VideoInfo, options: Options, reader, progress: Callable[[float
 
     kills = tracker.kills()
     if refine:
-        refined = []
-        for kill in kills:
+        def refined(kill: Kill) -> Kill:
             before = max((t for t in times if t < kill.time), default=None)
             if before is None or cancelled():
-                refined.append(kill)
-            else:
-                others = [k.target for k in kills
-                          if k is not kill and abs(k.time - kill.time) <= NEARBY]
-                refined.append(_refine(info, options, reader, kill, before, others, gpu))
-        kills = sorted(refined, key=lambda k: k.time)
+                return kill
+            others = [k.target for k in kills
+                      if k is not kill and abs(k.time - kill.time) <= NEARBY]
+            return _refine(info, options, reader, kill, before, others, gpu)
+
+        with ThreadPoolExecutor(workers) as pool:
+            kills = sorted(pool.map(refined, kills), key=lambda k: k.time)
     if completed:
         progress(1.0)
     common = [] if kills else [name for name, _ in killers.most_common(5)]
