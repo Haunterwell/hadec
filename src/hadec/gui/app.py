@@ -1,5 +1,6 @@
 """Inicialização da interface."""
 
+import ctypes
 import sys
 import traceback
 from collections.abc import Callable
@@ -58,7 +59,16 @@ def start_settings(path: Path) -> tuple[Settings, Path | None, str | None]:
     return settings, path, "main.settings_restored" if restored else None
 
 
+def own_taskbar_icon() -> None:
+    """Sem isto o Windows agrupa a janela com o Python e mostra o ícone dele."""
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("HADEC.DeadlockVodCut")
+    except (AttributeError, OSError):
+        pass
+
+
 def main() -> int:
+    own_taskbar_icon()
     app = QApplication(sys.argv)
     app.setApplicationName("HADEC")
     style.apply(app)

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtWidgets import QApplication
 
 DEEP = "#0d1012"
@@ -25,6 +25,7 @@ WARN = "#f0c060"
 BAD = "#ff9a91"
 
 _ICONS = (Path(__file__).parent / "icons").as_posix()
+APP_ICON = f"{_ICONS}/hadec.ico"
 
 
 def icon_path(name: str) -> str:
@@ -147,3 +148,4 @@ def apply(app: QApplication) -> None:
         p.setColor(QPalette.ColorGroup.Disabled, r, QColor(DISABLED))
     app.setPalette(p)
     app.setStyleSheet(SHEET)
+    app.setWindowIcon(QIcon(APP_ICON))
