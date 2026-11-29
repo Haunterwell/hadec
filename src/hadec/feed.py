@@ -6,7 +6,10 @@ from statistics import median
 from .models import TextBox
 from .names import best_match
 
-DEFAULT_IGNORED = ["BOLSA DE ALMAS", "GUARDIÃO", "ANDADOR", "A FENDA FOI CAPTURADA!", "DEVOLVEU!"]
+# estruturas e eventos que aparecem no lugar da vítima
+ADDED_IGNORED = ["GUARDIÕES DA BASE", "SANTUÁRIO", "CHEFE DO MEIO", "PATRONO", "REVIVEU!"]
+DEFAULT_IGNORED = ["BOLSA DE ALMAS", "GUARDIÃO", "ANDADOR", "A FENDA FOI CAPTURADA!", "DEVOLVEU!",
+                   *ADDED_IGNORED]
 _OBJECTIVE = 80.0
 # letras de mesma forma nas duas caixas: o OCR pode devolver "vox" para "VOX"
 _SAME_SHAPE = set("ckopsuvwxz")

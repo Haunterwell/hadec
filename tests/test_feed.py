@@ -1,3 +1,5 @@
+import pytest
+
 from hadec.feed import DEFAULT_IGNORED, FeedLine, group_lines, player_kill
 from hadec.models import TextBox
 
@@ -63,3 +65,19 @@ def test_kill_death_objective():
 def test_split_nickname():
     assert pairs(box("O", 10, 50), box("JOGADOR", 20, 50), box("MUSO", 169, 50)) == [
         ("O JOGADOR", "MUSO")]
+
+
+@pytest.mark.parametrize("target", [
+    "BOLSA DE ALMAS", "GUARDIÃO", "ANDADOR", "A FENDA FOI CAPTURADA!", "DEVOLVEU!",
+    "GUARDIÕES DA BASE", "GUARDIOES DA BASE", "SANTUÁRIO", "CHEFE DO MEIO", "PATRONO", "REVIVEU!"])
+def test_structures_and_events_are_not_kills(target):
+    line = FeedLine("ALECRIM", target, 0)
+    assert player_kill(line, ["ALECRIM"], 80, DEFAULT_IGNORED) is None
+
+
+@pytest.mark.parametrize("target", [
+    "PAPAIA", "SR AÇAFRÃO", "BAUNILHA DOCE", "CEBOLINHA", "REPOLHUDO", "GENGIBRE", "CRAVO E CANELA",
+    "DOUTORA HORTELÃ", "NOZ MOSCADA", "PIMENTÃO", "LOURINHO", "MANJERONA", "PATRICK", "SANTOS"])
+def test_player_names_still_count(target):
+    line = FeedLine("ALECRIM", target, 0)
+    assert player_kill(line, ["ALECRIM"], 80, DEFAULT_IGNORED)

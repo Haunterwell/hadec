@@ -90,3 +90,29 @@ def test_import_of_something_else(tmp_path, content):
     with pytest.raises(MediaError) as e:
         import_profiles(p, existing)
     assert e.value.code == "bad_project" and existing == [PROFILE]
+
+
+OLD_IGNORED = ["BOLSA DE ALMAS", "GUARDIÃO", "ANDADOR", "A FENDA FOI CAPTURADA!", "DEVOLVEU!"]
+
+
+def old_file(p, ignored):
+    save(p, replace(Settings.defaults(), ignored=ignored))
+    data = json.loads(p.read_text(encoding="utf-8"))
+    del data["ignored_version"]
+    p.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_saved_settings_receive_new_objectives(tmp_path):
+    p = tmp_path / "s.json"
+    old_file(p, [*OLD_IGNORED, "MEU"])
+    s, lost = load(p)
+    assert s.ignored[:6] == [*OLD_IGNORED, "MEU"] and set(DEFAULT_IGNORED) <= set(s.ignored) and not lost
+
+
+def test_objectives_the_user_removed_do_not_come_back(tmp_path):
+    p = tmp_path / "s.json"
+    save(p, replace(Settings.defaults(), ignored=["ANDADOR"]))
+    assert load(p)[0].ignored == ["ANDADOR"]
+    old_file(p, ["ANDADOR"])  # os antigos que ele apagou continuam apagados
+    s = load(p)[0]
+    assert "GUARDIÃO" not in s.ignored and "GUARDIÕES DA BASE" in s.ignored

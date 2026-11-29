@@ -10,12 +10,13 @@ from pathlib import Path
 
 from .checks import BAD, boolean, choice, number, optional, region, seconds, text, texts
 from .cuts import DEFAULT_PATTERN, valid_pattern
-from .feed import DEFAULT_IGNORED
+from .feed import ADDED_IGNORED, DEFAULT_IGNORED
 from .media import MediaError
 from .models import Region
 from .names import DEFAULT_TOLERANCE
 
 VERSION = 1
+_IGNORED_VERSION = 2  # 2: entrou ADDED_IGNORED
 _PROFILES = "hadec-profiles"
 _PORTUGUESE = 0x16
 
@@ -161,11 +162,15 @@ def _settings(data: dict) -> tuple[Settings, bool]:
             good.append(_profile(p))
         except BAD:
             lost = True
+    if "ignored" in data and data.get("ignored_version") != _IGNORED_VERSION:
+        # só o que é novo: o que o usuário apagou continua apagado
+        new = [x for x in ADDED_IGNORED if x not in settings.ignored]
+        settings = replace(settings, ignored=[*settings.ignored, *new])
     return replace(settings, profiles=good), lost
 
 
 def save(path: Path, settings: Settings) -> None:
-    data = asdict(settings) | {"version": VERSION}
+    data = asdict(settings) | {"version": VERSION, "ignored_version": _IGNORED_VERSION}
     data["output"] = str(settings.output) if settings.output else None
     write_json(Path(path), data)
 
