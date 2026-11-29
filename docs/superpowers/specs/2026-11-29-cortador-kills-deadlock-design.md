@@ -92,21 +92,21 @@ Uma tela própria reúne os padrões do usuário **[proposta]**: pasta de saída
 
 ## 8. Detecção
 
-1. O FFmpeg decodifica o trecho, recorta a área do killfeed e entrega quadros com seus horários reais. Padrão: 2 quadros por segundo. O vídeo é lido em fluxo, nunca carregado inteiro.
+1. O FFmpeg decodifica o trecho, recorta a área do killfeed e entrega quadros com seus horários reais. Padrão: só quadros-chave quando o intervalo entre eles é de até 3 s; senão, 2 quadros por segundo. O vídeo é lido em fluxo, nunca carregado inteiro.
 2. Quadros cujo recorte não mudou de forma relevante não passam por OCR; mantêm o resultado anterior.
 3. O recorte é ampliado (inicialmente 3x) e lido pelo RapidOCR.
-4. Os textos são agrupados em linhas pela altura; em cada linha, o texto da esquerda é o autor e o da direita é o alvo.
+4. Os textos são agrupados em linhas pela altura; em cada linha, o texto da esquerda é o autor e o segundo texto com letras é o alvo. O killfeed escreve em maiúsculas: textos em minúsculas (balões de fala, itens da loja, nomes sobre personagens) são ignorados.
 5. A linha é kill quando:
    - o autor corresponde ao nickname ou a outro nome, sem diferenciar maiúsculas e dentro da tolerância; e
-   - o alvo existe e não está na lista de objetivos ignorados, que começa com "BOLSA DE ALMAS".
+   - o alvo existe e não está na lista de objetivos ignorados, que começa com "BOLSA DE ALMAS", "GUARDIÃO", "ANDADOR", "A FENDA FOI CAPTURADA!" e "DEVOLVEU!".
 6. Jogador à direita é morte, portanto ignorada. Os retratos de assistência não têm texto com o nome e não contam.
 7. **Duplicatas:** a linha é acompanhada entre quadros mesmo mudando de posição. O mesmo autor com um alvo parecido, visto há até 10 s, é a mesma kill. Alvos diferentes são kills diferentes.
 8. **Confiança:** confirmada com dois ou mais quadros e correspondência forte. Um só quadro, alvo ilegível ou correspondência limítrofe resulta em duvidosa. A contagem de quadros inclui os que reaproveitaram o resultado.
 9. O horário da kill é o primeiro quadro em que a linha apareceu.
 
-A cor **não** elimina linhas na primeira versão, porque ainda não se sabe como ela muda de um time para outro. Pode virar filtro depois de validada.
+A cor **não** elimina linhas na primeira versão, porque a placa inimiga varia (magenta em um vídeo, vermelha em outro).
 
-**A validar:** análise rápida só com quadros-chave, que dispensa decodificar quase todo o vídeo. Só será oferecida se o teste real mostrar que as linhas ficam na tela por mais tempo que o intervalo entre quadros-chave e a meta de precisão for mantida.
+Após a varredura, o horário de cada kill é refinado relendo só os segundos antes da primeira aparição.
 
 A área do killfeed é marcada pelo usuário e guardada como proporção da imagem. Nickname, outros nomes, tolerância, área e segundos são salvos por perfil de streamer.
 
@@ -134,7 +134,7 @@ Nomes: `ALECRIM_01_01h30m52s_MUSO.mp4`; com várias kills, `ALECRIM_02_01h34m10s
 
 ## 11. Componentes
 
-Python, PySide6, FFmpeg/FFprobe embutidos, RapidOCR com ONNX Runtime, OpenCV, NumPy, RapidFuzz e PyInstaller. **[proposta]** A GPU é usada na decodificação por D3D11VA (AMD, NVIDIA e Intel); o OCR roda na CPU.
+Python, PySide6, FFmpeg/FFprobe embutidos, RapidOCR com ONNX Runtime, OpenCV, NumPy, RapidFuzz e PyInstaller. **[proposta]** Automático usa a CPU, mais rápida na validação; a GPU é opcional e usada na decodificação por D3D11VA (AMD, NVIDIA e Intel); o OCR roda na CPU.
 
 Partes separadas e testáveis sem interface: leitura do vídeo, OCR, classificação das linhas, acompanhamento das kills, cálculo dos cortes, exportação e perfis.
 
