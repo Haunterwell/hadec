@@ -1,5 +1,7 @@
 """Entrega recortes do killfeed em fluxo, sem carregar o vídeo."""
 
+import queue
+import re
 import subprocess
 import threading
 from collections import deque
@@ -13,6 +15,7 @@ from .models import Region, VideoInfo
 
 _GPU = ["-hwaccel", "d3d11va", "-hwaccel_output_format", "d3d11"]
 _GPU_FILTER = "hwdownload,format=nv12,"
+_PTS = re.compile(rb"pts_time:\s*(-?[\d.]+)")
 
 
 def gpu_works(info: VideoInfo) -> bool:
@@ -33,39 +36,78 @@ def _pixels(region: Region, info: VideoInfo) -> tuple[int, int, int, int]:
     return x, y, w, h
 
 
-def iter_crops(info: VideoInfo, region: Region, start: float, end: float,
-               fps: float = 2.0, gpu: bool = False) -> Iterator[tuple[float, np.ndarray]]:
-    x, y, w, h = _pixels(region, info)
-    chain = (_GPU_FILTER if gpu else "") + f"fps={fps}:round=down,crop={w}:{h}:{x}:{y}"
-    cmd = [str(find_tool("ffmpeg")), "-v", "error", "-nostdin", *(_GPU if gpu else []),
-           "-ss", f"{start:.6f}", "-i", str(info.path), "-t", f"{end - start:.6f}",
-           "-map", "0:v:0", "-vf", chain, "-pix_fmt", "bgr24", "-f", "rawvideo", "-"]
+def _stream(cmd: list[str], w: int, h: int, name: str,
+            on_line=None) -> Iterator[np.ndarray]:
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             creationflags=NO_WINDOW)
     errors: deque[bytes] = deque(maxlen=20)
-    drain = threading.Thread(target=lambda: errors.extend(proc.stderr), daemon=True)
-    drain.start()
+
+    def drain() -> None:
+        for line in proc.stderr:
+            if not (on_line and on_line(line)):
+                errors.append(line)
+
+    reader = threading.Thread(target=drain, daemon=True)
+    reader.start()
     size = w * h * 3
-    n = 0
     try:
-        while True:
-            data = proc.stdout.read(size)
-            if len(data) < size:
-                break
-            yield start + n / fps, np.frombuffer(data, np.uint8).reshape(h, w, 3)
-            n += 1
+        while len(data := proc.stdout.read(size)) == size:
+            yield np.frombuffer(data, np.uint8).reshape(h, w, 3)
         code = proc.wait()
-        drain.join(timeout=5)
-        if code or n == 0:
+        reader.join(timeout=5)
+        if code:
             detail = b"".join(errors).decode("utf-8", "replace").strip()[-300:]
-            raise MediaError(f"Falha ao decodificar {info.path.name}: {detail}")
+            raise MediaError(f"Falha ao decodificar {name}: {detail}")
     finally:
         if proc.poll() is None:
             proc.kill()
             proc.wait()
-        drain.join(timeout=5)
+        reader.join(timeout=5)
         proc.stdout.close()
         proc.stderr.close()
+
+
+def _command(info: VideoInfo, start: float, end: float, gpu: bool, level: str, pre: list[str],
+             filters: str, post: list[str]) -> list[str]:
+    return [str(find_tool("ffmpeg")), "-hide_banner", "-nostats", "-v", level, "-nostdin",
+            *(_GPU if gpu else []), *pre, "-ss", f"{start:.6f}", "-i", str(info.path),
+            "-t", f"{end - start:.6f}", "-map", "0:v:0",
+            "-vf", (_GPU_FILTER if gpu else "") + filters, *post,
+            "-pix_fmt", "bgr24", "-f", "rawvideo", "-"]
+
+
+def iter_crops(info: VideoInfo, region: Region, start: float, end: float,
+               fps: float = 2.0, gpu: bool = False) -> Iterator[tuple[float, np.ndarray]]:
+    x, y, w, h = _pixels(region, info)
+    cmd = _command(info, start, end, gpu, "error", [],
+                   f"fps={fps}:round=up,crop={w}:{h}:{x}:{y}", [])
+    for n, image in enumerate(_stream(cmd, w, h, info.path.name)):
+        # round=up entrega o quadro do horário exato; a sobra após o fim é descartada
+        if start + n / fps < end - 1e-6:
+            yield start + n / fps, image
+
+
+def iter_keyframes(info: VideoInfo, region: Region, start: float, end: float,
+                   gpu: bool = False) -> Iterator[tuple[float, np.ndarray]]:
+    """Só os quadros-chave, com o horário real de cada um."""
+    x, y, w, h = _pixels(region, info)
+    times: queue.Queue[float] = queue.Queue()
+
+    def on_line(line: bytes) -> bool:
+        if b"showinfo" not in line:
+            return False
+        found = _PTS.search(line)
+        if found:
+            times.put(float(found[1]))
+        return True
+
+    cmd = _command(info, start, end, gpu, "info", ["-skip_frame", "nokey"],
+                   f"crop={w}:{h}:{x}:{y},showinfo=checksum=0", ["-fps_mode", "passthrough"])
+    for image in _stream(cmd, w, h, info.path.name, on_line):
+        try:
+            yield start + times.get(timeout=10), image
+        except queue.Empty:
+            raise MediaError(f"Sem horário de quadro em {info.path.name}") from None
 
 
 def changed(previous: np.ndarray | None, current: np.ndarray) -> bool:

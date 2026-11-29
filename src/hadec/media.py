@@ -72,3 +72,20 @@ def keyframe_at_or_before(path: Path, time: float) -> float:
         if begin == 0:
             return 0.0
         window *= 2
+
+
+def keyframe_gap(info: VideoInfo, start: float, end: float) -> float:
+    """Maior intervalo entre quadros-chave em até três amostras de 30 s do trecho."""
+    origin = float(ffprobe_json(info.path, "-show_format")["format"].get("start_time", 0))
+    span = max(0.0, end - start - 30)
+    worst = 0.0
+    for begin in {start, start + span / 2, start + span}:
+        data = ffprobe_json(
+            info.path, "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags",
+            "-read_intervals", f"{begin + origin:.6f}%{min(begin + 30, end) + origin:.6f}",
+        )
+        keys = sorted(float(p["pts_time"]) for p in data.get("packets", [])
+                      if "K" in p.get("flags", "") and "pts_time" in p)
+        gaps = [b - a for a, b in zip(keys, keys[1:])]
+        worst = max(worst, max(gaps, default=float("inf")))
+    return worst
