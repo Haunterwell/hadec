@@ -42,7 +42,7 @@ def merge_cuts(cuts: list[Cut]) -> list[Cut]:
     return merged
 
 
-def _safe(text: str, limit: int = 50) -> str:
+def safe_name(text: str, limit: int = 50) -> str:
     text = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", text).strip(" .")[:limit].strip(" .")
     return f"{text}_" if text.upper() in _RESERVED else text
 
@@ -64,14 +64,14 @@ def clip_name(player: str, index: int, cut: Cut, pattern: str = DEFAULT_PATTERN)
     if len(cut.kills) > 1:
         what = f"{len(cut.kills)}kills"
     else:
-        what = _safe(cut.kills[0].target) or ("kill" if cut.kills[0].target else "manual")
+        what = safe_name(cut.kills[0].target) or ("kill" if cut.kills[0].target else "manual")
     name = (pattern if valid_pattern(pattern) else DEFAULT_PATTERN).format(
-        jogador=_safe(player) or "jogador", n=f"{index:02}", tempo=clock, vitima=what)
-    return f"{_safe(name, 150)}.mp4"
+        jogador=safe_name(player) or "jogador", n=f"{index:02}", tempo=clock, vitima=what)
+    return f"{safe_name(name, 150)}.mp4"
 
 
 def joined_name(player: str) -> str:
-    return f"{_safe(player) or 'jogador'}_todas.mp4"
+    return f"{safe_name(player) or 'jogador'}_todas.mp4"
 
 
 def free_path(path: Path) -> Path:

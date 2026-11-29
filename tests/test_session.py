@@ -1,0 +1,173 @@
+import subprocess
+import sys
+from dataclasses import replace
+
+import pytest
+
+from hadec.analyze import Result
+from hadec.media import MediaError, probe
+from hadec.models import Kill, Notice, Region, VideoInfo
+from hadec.session import Session
+from hadec.settings import Profile, Settings
+
+
+def kill(t, ok=True, target="MUSO"):
+    return Kill(float(t), "ALECRIM", target, ok, 5, 100.0)
+
+
+@pytest.fixture
+def session(tmp_path):
+    video = tmp_path / "minha vod.mp4"
+    video.write_bytes(b"x")
+    s = Session(replace(Settings.defaults(), output=tmp_path))
+    s.set_video(VideoInfo(video, 100.0, 1920, 1080, 60.0, "h264", "aac"))
+    s.nickname, s.region = "ALECRIM", Region(0, .1, .2, .2)
+    return s
+
+
+def test_ready(session):
+    assert session.problems() == []
+    o = session.options()
+    assert (o.names, o.start, o.end, o.decode) == (["ALECRIM"], 0.0, 100.0, "auto")
+
+
+def test_each_problem(session, tmp_path, monkeypatch):
+    assert Session(Settings.defaults()).problems() == [
+        "no_video", "no_nickname", "no_region", "no_output"]
+    session.nickname = "  "
+    assert session.problems() == ["no_nickname"]
+    session.nickname, session.region = "F", None
+    assert session.problems() == ["no_region"]
+    session.region = Region(0, 0, 1, 1)
+    session.start, session.end = 50.0, 50.0
+    assert session.problems() == ["bad_range"]
+    session.start, session.end = 0.0, 100.0
+    session.settings = replace(session.settings, output=tmp_path / "nada")
+    assert session.problems() == ["no_output"]
+    session.settings = replace(session.settings, output=tmp_path)
+    monkeypatch.setattr("hadec.session.can_write", lambda p: False)
+    assert session.problems() == ["output_not_writable"]
+
+
+def test_deleted_video_is_a_problem(session):
+    session.video.path.unlink()
+    assert session.problems() == ["no_video"]
+
+
+def test_aliases_are_cleaned(session):
+    session.aliases = [" A ", "", "ALECRIM"]
+    assert session.options().names == ["ALECRIM", "A"]
+
+
+def test_selection(session):
+    session.set_result(Result([kill(20), kill(40, False), kill(70)], True, [], []))
+    assert [i.selected for i in session.items] == [True, False, True]
+    assert [(i.before, i.after) for i in session.items] == [(8.0, 4.0)] * 3
+    assert len(session.select("all")) == 3
+    assert [i.kill.time for i in session.select("confirmed")] == [20, 70]
+    session.items[0].selected = False
+    assert [i.kill.time for i in session.select("marked")] == [70]
+
+
+def test_seconds_change_one_cut(session):
+    session.set_result(Result([kill(20), kill(70)], True, [], []))
+    session.items[0].before = 2.0
+    assert [(c.start, c.end) for c in session.cuts(session.items)] == [(18, 24), (62, 74)]
+
+
+def test_clip_count(session):
+    session.set_result(Result([kill(20), kill(25), kill(70, False)], True, [], []))
+    assert session.clip_count("all") == 2 and session.clip_count("confirmed") == 1
+    session.settings = replace(session.settings, merge=False)
+    assert session.clip_count("all") == 3
+
+
+def test_manual(session):
+    session.set_result(Result([kill(20)], True, [], []))
+    a, b = session.add_manual(2.0), session.add_manual(500.0)
+    assert [i.kill.time for i in session.items] == [2, 20, 100]
+    assert a.selected and a.manual and a.kill.target == "" and a.kill.confirmed
+    assert [(c.start, c.end) for c in session.cuts([a, b])] == [(0, 6), (92, 100)]
+    session.remove_manual(a)
+    assert a not in session.items
+    with pytest.raises(ValueError):
+        session.remove_manual(session.items[0])
+
+
+def test_output_folder(session, tmp_path):
+    assert session.output_folder() == tmp_path
+    session.settings = replace(session.settings, subfolder=True)
+    assert session.output_folder() == tmp_path / "minha vod"
+    assert not (tmp_path / "minha vod").exists()
+
+
+def test_profile(session):
+    p = Profile("P", "NICK", ["N2"], 90.0, Region(0, 0, .5, .5), 1.0, 2.0)
+    session.apply_profile(p)
+    assert session.to_profile("P") == p
+    session.set_result(Result([kill(20)], True, [], []))
+    assert (session.items[0].before, session.items[0].after) == (1.0, 2.0)
+
+
+def test_save_and_open(session, tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "ap"))
+    session.set_result(Result([kill(20), kill(40, False)], False, [Notice("damaged", "m", {})], []))
+    session.items[0].before, session.items[0].selected = 1.5, False
+    session.add_manual(60.0)
+    path = session.save()
+    assert path.parent == tmp_path / "ap" / "HADEC" / "analises"
+    assert path.name.startswith("minha vod-") and len(path.stem) == len("minha vod-") + 8
+    again = Session.open(path, session.settings)
+    assert again.items == session.items and again.result == session.result
+    assert (again.nickname, again.region, again.video) == (
+        session.nickname, session.region, session.video)
+    assert again.save() == path
+
+
+def test_names_do_not_collide(session, tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "ap"))
+    session.set_result(Result([], True, [], []))
+    first = session.save()
+    other = tmp_path / "outra" / "minha vod.mp4"
+    other.parent.mkdir()
+    other.write_bytes(b"x")
+    session.set_video(replace(session.video, path=other))
+    session.set_result(Result([], True, [], []))
+    assert session.save() != first
+
+
+def test_moved_video(session, tmp_path, monkeypatch, sample_video):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "ap"))
+    session.set_video(probe(sample_video()))
+    session.set_result(Result([kill(20)], True, [], []))
+    session.items[0].before = 3.0
+    path = session.save()
+    moved = tmp_path / "movida.mp4"
+    session.video.path.rename(moved)
+    again = Session.open(path, session.settings)
+    assert again.video_missing()
+    with pytest.raises(MediaError) as e:
+        again.relocate(replace(probe(moved), duration=40.0))
+    assert e.value.code == "wrong_video" and again.video_missing()
+    again.relocate(probe(moved))
+    assert not again.video_missing() and again.items[0].before == 3.0
+
+
+@pytest.mark.parametrize("content", ["{", "{}", '{"version": 9}'])
+def test_open_bad_file(tmp_path, content):
+    p = tmp_path / "x.json"
+    p.write_text(content, encoding="utf-8")
+    with pytest.raises(MediaError) as e:
+        Session.open(p, Settings.defaults())
+    assert e.value.code == "bad_project"
+
+
+def test_new_video_discards_result(session):
+    session.set_result(Result([kill(20)], True, [], []))
+    session.set_video(replace(session.video, duration=50.0))
+    assert session.result is None and session.items == [] and session.end == 50.0
+
+
+def test_no_qt():
+    code = "import sys, hadec.session, hadec.i18n; assert 'PySide6' not in sys.modules"
+    assert subprocess.run([sys.executable, "-c", code]).returncode == 0
