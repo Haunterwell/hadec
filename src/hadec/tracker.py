@@ -7,6 +7,8 @@ from .models import Kill
 from .names import SAME_TARGET, STRONG, similarity
 
 WINDOW = 10.0
+# a linha dura uns 9 s; depois de sumir, só volta a ser a mesma dentro deste prazo
+LINE_LIFE = 12.0
 
 
 @dataclass
@@ -25,6 +27,7 @@ class _Track:
 class Tracker:
     def __init__(self) -> None:
         self._tracks: list[_Track] = []
+        self._previous = float("-inf")
 
     def add(self, time: float, seen: list[tuple[str, str, float]]) -> None:
         pairs = sorted(
@@ -36,7 +39,7 @@ class Tracker:
         lines: set[int] = set()
         tracks: set[int] = set()
         for value, i, j in pairs:
-            if value < SAME_TARGET or i in lines or j in tracks:
+            if i in lines or j in tracks or not self._same(self._tracks[j], value, time):
                 continue
             lines.add(i)
             tracks.add(j)
@@ -47,6 +50,12 @@ class Tracker:
         for i, (killer, target, score) in enumerate(seen):
             if i not in lines:
                 self._tracks.append(_Track(killer, time, time, score, Counter({target: 1})))
+        self._previous = time
+
+    def _same(self, track: _Track, value: float, time: float) -> bool:
+        if track.last >= self._previous:
+            return value >= SAME_TARGET
+        return value >= STRONG and time - track.first <= LINE_LIFE
 
     def kills(self) -> list[Kill]:
         result = []

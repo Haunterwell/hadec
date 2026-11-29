@@ -1,6 +1,7 @@
 """Salva e reabre o resultado de uma análise."""
 
 import json
+import tempfile
 from dataclasses import asdict
 from pathlib import Path
 
@@ -11,7 +12,22 @@ from .models import Kill, Region, VideoInfo
 VERSION = 1
 
 
+def check_target(path: Path, video: Path) -> None:
+    """Recusa destinos que destruiriam um arquivo ou onde não dá para gravar."""
+    path = Path(path)
+    if path.resolve() == Path(video).resolve():
+        raise MediaError("A análise não pode ser salva por cima do vídeo")
+    if path.exists():
+        load_project(path)  # só substitui uma análise anterior
+    try:
+        with tempfile.TemporaryFile(dir=path.parent):
+            pass
+    except OSError as e:
+        raise MediaError(f"Não é possível gravar em {path.parent}") from e
+
+
 def save_project(path: Path, info: VideoInfo, options: Options, result: Result) -> None:
+    check_target(path, info.path)
     data = {
         "version": VERSION,
         "video": asdict(info) | {"path": str(info.path)},

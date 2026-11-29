@@ -41,11 +41,14 @@ def _stream(cmd: list[str], w: int, h: int, name: str,
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             creationflags=NO_WINDOW)
     errors: deque[bytes] = deque(maxlen=20)
+    damaged = threading.Event()
 
     def drain() -> None:
         for line in proc.stderr:
             if not (on_line and on_line(line)):
                 errors.append(line)
+                if b"[error]" in line or b"[fatal]" in line:
+                    damaged.set()
 
     reader = threading.Thread(target=drain, daemon=True)
     reader.start()
@@ -58,6 +61,8 @@ def _stream(cmd: list[str], w: int, h: int, name: str,
         if code:
             detail = b"".join(errors).decode("utf-8", "replace").strip()[-300:]
             raise MediaError(f"Falha ao decodificar {name}: {detail}")
+        if damaged.is_set():
+            raise MediaError(f"Parte de {name} está corrompida e não pôde ser lida")
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -69,7 +74,7 @@ def _stream(cmd: list[str], w: int, h: int, name: str,
 
 def _command(info: VideoInfo, start: float, end: float, gpu: bool, level: str, pre: list[str],
              filters: str, post: list[str]) -> list[str]:
-    return [str(find_tool("ffmpeg")), "-hide_banner", "-nostats", "-v", level, "-nostdin",
+    return [str(find_tool("ffmpeg")), "-hide_banner", "-nostats", "-v", f"level+{level}", "-nostdin",
             *(_GPU if gpu else []), *pre, "-ss", f"{start:.6f}", "-i", str(info.path),
             "-t", f"{end - start:.6f}", "-map", "0:v:0",
             "-vf", (_GPU_FILTER if gpu else "") + filters, *post,

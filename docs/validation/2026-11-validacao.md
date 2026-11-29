@@ -38,3 +38,5 @@ O usuário confirmou que o trecho tem 4 kills.
 - Análise de 17 min por quadros-chave: CPU 92,8 s (11,0x o tempo real); GPU 92,4 s (11,0x).
 - Exportação de 4 clipes e 1 vídeo único: 6,4 s. Os pacotes de vídeo dos 4 clipes são idênticos aos da VOD; resolução, codec e FPS mantidos; todos decodificam sem erro.
 - Cada clipe começou de 0,3 a 1,8 s antes do pedido, no quadro-chave anterior.
+
+Depois das correções da revisão final: mesmas 4 kills e clipes idênticos byte a byte aos anteriores; CPU 92,7 s, GPU 93,0 s; 113 testes passam.

@@ -16,6 +16,8 @@ from .tracker import Tracker
 
 KEYFRAME_LIMIT = 3.0
 REFINE_FPS = 4.0
+SILENT_END = 5.0
+NEARBY = 20.0
 
 
 @dataclass(frozen=True)
@@ -40,9 +42,22 @@ class Result:
 
 def default_source(info: VideoInfo, options: Options,
                    gpu: bool) -> Iterator[tuple[float, np.ndarray]]:
+    last = options.start
     if keyframe_gap(info, options.start, options.end) <= KEYFRAME_LIMIT:
-        return iter_keyframes(info, options.region, options.start, options.end, gpu)
-    return iter_crops(info, options.region, options.start, options.end, options.fps, gpu)
+        for last, image in iter_keyframes(info, options.region, options.start, options.end, gpu):
+            yield last, image
+        # depois do último quadro-chave ainda pode haver uma kill
+        step = 1 / options.fps
+        if last + step < options.end and options.end - last <= SILENT_END:
+            for last, image in iter_crops(info, options.region, last + step, options.end,
+                                          options.fps, gpu):
+                yield last, image
+    else:
+        for last, image in iter_crops(info, options.region, options.start, options.end,
+                                      options.fps, gpu):
+            yield last, image
+    if options.end - last > SILENT_END:
+        raise MediaError("O vídeo terminou antes do esperado; o arquivo pode estar incompleto")
 
 
 def _player_lines(lines: list[FeedLine], options: Options) -> list[tuple[str, str, float]]:
@@ -55,14 +70,21 @@ def _player_lines(lines: list[FeedLine], options: Options) -> list[tuple[str, st
 
 
 def _refine(info: VideoInfo, options: Options, reader, kill: Kill, before: float,
-            gpu: bool) -> Kill:
-    """Procura o instante em que a linha apareceu, entre a amostra anterior e a da kill."""
+            others: list[str], gpu: bool) -> Kill:
+    """Procura o instante em que a linha apareceu, entre a amostra anterior e a da kill.
+
+    Uma linha só vale se parecer mais com esta vítima do que com as de kills próximas.
+    """
+    def is_this(target: str) -> bool:
+        value = similarity(target, kill.target)
+        return value >= SAME_TARGET and all(value > similarity(target, o) for o in others)
+
     crops = None
     try:
         crops = iter_crops(info, options.region, before, kill.time, REFINE_FPS, gpu)
         for time, image in crops:
             lines = _player_lines(group_lines(reader.read(image)), options)
-            if any(similarity(target, kill.target) >= SAME_TARGET for _, target, _ in lines):
+            if any(is_this(target) for _, target, _ in lines):
                 return replace(kill, time=time)
     except MediaError:
         pass
@@ -115,7 +137,9 @@ def analyze(info: VideoInfo, options: Options, reader, progress: Callable[[float
             if before is None or cancelled():
                 refined.append(kill)
             else:
-                refined.append(_refine(info, options, reader, kill, before, gpu))
+                others = [k.target for k in kills
+                          if k is not kill and abs(k.time - kill.time) <= NEARBY]
+                refined.append(_refine(info, options, reader, kill, before, others, gpu))
         kills = sorted(refined, key=lambda k: k.time)
     if completed:
         progress(1.0)

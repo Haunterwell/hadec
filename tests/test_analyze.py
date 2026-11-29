@@ -109,11 +109,11 @@ def test_common_names_when_empty():
 
 def test_short_gap_uses_keyframes(monkeypatch):
     monkeypatch.setattr(mod, "keyframe_gap", lambda *a: 2.0)
-    monkeypatch.setattr(mod, "iter_keyframes", lambda *a: "chave")
-    monkeypatch.setattr(mod, "iter_crops", lambda *a: "fps")
-    assert mod.default_source(INFO, options(), False) == "chave"
+    monkeypatch.setattr(mod, "iter_keyframes", lambda *a: iter([(99.8, "chave")]))
+    monkeypatch.setattr(mod, "iter_crops", lambda *a: iter([(99.5, "fps")]))
+    assert list(mod.default_source(INFO, options(), False)) == [(99.8, "chave")]
     monkeypatch.setattr(mod, "keyframe_gap", lambda *a: 5.0)
-    assert mod.default_source(INFO, options(), False) == "fps"
+    assert list(mod.default_source(INFO, options(), False)) == [(99.5, "fps")]
 
 
 def test_refine_moves_to_first_appearance(monkeypatch):

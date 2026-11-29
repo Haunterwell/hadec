@@ -1,7 +1,9 @@
 """Linha de comando do HADEC."""
 
 import argparse
+import signal
 import sys
+import threading
 from pathlib import Path
 
 from .analyze import Options, Result, analyze
@@ -12,7 +14,7 @@ from .frames import iter_crops
 from .media import MediaError, probe
 from .models import Kill, Region
 from .names import DEFAULT_TOLERANCE
-from .project import load_project, save_project
+from .project import check_target, load_project, save_project
 
 
 def _plural(n: int, one: str, many: str) -> str:
@@ -81,6 +83,7 @@ def _analyze(a: argparse.Namespace) -> int:
     from .ocr import Reader
 
     info = probe(a.video)
+    check_target(a.project, a.video)
     options = Options([a.name, *a.alias], a.region, a.start, min(a.end or info.duration, info.duration),
                       a.fps, a.tolerance, DEFAULT_IGNORED + a.ignore, a.decode)
     if not 0 <= options.start < options.end:
@@ -88,7 +91,12 @@ def _analyze(a: argparse.Namespace) -> int:
     def progress(p: float) -> None:
         print(f"\r{p:6.1%}", end="", file=sys.stderr, flush=True)
 
-    result = analyze(info, options, Reader(), progress, lambda: False)
+    stop = threading.Event()
+    handler = signal.signal(signal.SIGINT, lambda *_: stop.set())
+    try:
+        result = analyze(info, options, Reader(), progress, stop.is_set)
+    finally:
+        signal.signal(signal.SIGINT, handler)
     print(file=sys.stderr)
     save_project(a.project, info, options, result)
     for w in result.warnings:

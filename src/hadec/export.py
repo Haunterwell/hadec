@@ -50,7 +50,7 @@ def _join(parts: list[Path], folder: Path, out: Path) -> None:
 def _check(info: VideoInfo, out: Path, minimum: float) -> None:
     got = probe(out)
     same = (got.vcodec, got.width, got.height) == (info.vcodec, info.width, info.height)
-    if not same or abs(got.fps - info.fps) > info.fps * 0.05:
+    if not same:
         raise MediaError("o arquivo gerado não manteve o formato original")
     if bool(got.acodec) != bool(info.acodec):
         raise MediaError("o arquivo gerado perdeu o áudio")

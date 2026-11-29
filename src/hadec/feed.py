@@ -8,6 +8,8 @@ from .names import best_match
 
 DEFAULT_IGNORED = ["BOLSA DE ALMAS", "GUARDIÃO", "ANDADOR", "A FENDA FOI CAPTURADA!", "DEVOLVEU!"]
 _OBJECTIVE = 80.0
+# letras de mesma forma nas duas caixas: o OCR pode devolver "vox" para "VOX"
+_SAME_SHAPE = set("ckopsuvwxz")
 
 
 @dataclass(frozen=True)
@@ -23,7 +25,8 @@ def _has_letters(text: str) -> bool:
 
 def _looks_like_feed(text: str) -> bool:
     """O killfeed escreve em maiúsculas; alfabetos sem caixa são aceitos."""
-    cased = [c for c in text if c.isupper() or c.islower()]
+    cased = [c for c in text
+             if (c.isupper() or c.islower()) and c.casefold() not in _SAME_SHAPE]
     return not cased or sum(c.isupper() for c in cased) / len(cased) >= 0.6
 
 
