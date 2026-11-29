@@ -90,7 +90,7 @@ def test_rows(make, session):
     assert "Confirmada" in cell(w, 0, module.SURE) and "97" in cell(w, 0, module.SURE)
     assert "Duvidosa" in cell(w, 1, module.SURE)
     assert w.table.cellWidget(0, module.BEFORE).value() == 3.0
-    assert w.player.loaded == session.video.path
+    assert w.player.loaded == session.video.path and w.player.seeks == [2.0]
 
 
 def test_marking(make, session):

@@ -75,7 +75,7 @@ class MainWindow(QMainWindow):
             self.session.settings = replace(settings, last_profile=None)
         self.setWindowTitle(TITLE)
         self.setAcceptDrops(True)
-        self.resize(820, 760)
+        self.resize(820, 800)
         self.build()
 
     # --- montagem ---
@@ -199,6 +199,7 @@ class MainWindow(QMainWindow):
         self.tolerance = CalmSpin()
         self.tolerance.setRange(50, 100)
         self.tolerance.setDecimals(0)
+        self.tolerance.setAccessibleName(tr("main.tolerance"))
         self.tolerance.setToolTip(tr("main.tolerance_hint"))
         self.region_label = QLabel()
         self.region_button = self._button(tr("main.region_button"), self.edit_region)
@@ -209,7 +210,10 @@ class MainWindow(QMainWindow):
         form.addRow(tr("main.profile"), profile)
         form.addRow(tr("main.nickname"), self.nickname)
         form.addRow(tr("main.aliases"), self.aliases)
-        form.addRow(tr("main.tolerance"), self.tolerance)
+        tolerance = QHBoxLayout()
+        tolerance.addWidget(self.tolerance)
+        tolerance.addStretch(1)
+        form.addRow(tr("main.tolerance"), tolerance)
         form.addRow(tr("main.region"), region)
         self.nickname.textChanged.connect(self._changed)
         self.aliases.textChanged.connect(self._changed)

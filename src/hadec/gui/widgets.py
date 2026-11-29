@@ -39,6 +39,7 @@ class _Calm:
 class CalmSpin(_Calm, QDoubleSpinBox):
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.lineEdit().setTextMargins(4, 0, 0, 0)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
 

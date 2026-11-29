@@ -4,11 +4,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QSignalBlocker, Qt, QUrl, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QIcon
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel,
-                               QPushButton, QSlider, QSplitter, QStyle, QTableWidget,
+                               QPushButton, QSlider, QSplitter, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..cuts import Cut
@@ -112,8 +112,7 @@ class Player(QWidget):
 
     def _update_button(self, *_) -> None:
         playing = self._media.playbackState() == QMediaPlayer.PlaybackState.PlayingState
-        icon = QStyle.StandardPixmap.SP_MediaPause if playing else QStyle.StandardPixmap.SP_MediaPlay
-        self._play.setIcon(self.style().standardIcon(icon))
+        self._play.setIcon(QIcon(style.icon_path("pause" if playing else "play")))
         name = tr("review.pause") if playing else tr("review.play")
         self._play.setToolTip(name)
         self._play.setAccessibleName(name)
@@ -131,14 +130,15 @@ class ReviewWindow(QDialog):
         self._filling = False
         self.setWindowTitle(tr("review.title"))
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint)
-        self.resize(1180, 680)
+        self.resize(1340, 720)
 
         self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels([
             tr("review.cut"), tr("review.time"), tr("review.who"), tr("review.sure"),
-            tr("main.before"), tr("main.after"), tr("review.real")])
+            tr("review.before"), tr("review.after"), tr("review.real")])
         self.table.setAccessibleName(tr("review.title"))
         self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(34)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -184,6 +184,7 @@ class ReviewWindow(QDialog):
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 2)
         split.setChildrenCollapsible(False)
+        split.setSizes([880, 460])
         bottom = QHBoxLayout()
         bottom.addWidget(self.total, 1)
         bottom.addWidget(close)
@@ -197,6 +198,8 @@ class ReviewWindow(QDialog):
         self.player.failed.connect(lambda: self.notice.setVisible(True))
         self._fill()
         self.player.load(session.video.path)
+        if session.items:
+            self.table.selectRow(0)
 
     def _button(self, text: str, action: Callable) -> QPushButton:
         button = QPushButton(text)
@@ -237,7 +240,9 @@ class ReviewWindow(QDialog):
             who = f"{k.killer} → {k.target}"
             sure = tr("review.confirmed" if k.confirmed else "review.doubtful", score=f"{k.score:.0f}")
         self.table.setItem(row, TIME, QTableWidgetItem(clock(k.time)))
-        self.table.setItem(row, WHO, QTableWidgetItem(who))
+        name = QTableWidgetItem(who)
+        name.setToolTip(who)
+        self.table.setItem(row, WHO, name)
         cell = QTableWidgetItem(sure)
         cell.setForeground(QColor(style.TEXT if item.manual else
                                   style.GOOD if k.confirmed else style.WARN))

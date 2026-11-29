@@ -25,6 +25,7 @@ class SettingsDialog(QDialog):
         self._output: Path | None = None
         self.setWindowTitle(tr("settings.title"))
         tabs = QTabWidget()
+        tabs.setAccessibleName(tr("settings.title"))
         tabs.addTab(self._general(), tr("settings.general"))
         tabs.addTab(self._analysis(), tr("settings.analysis"))
         tabs.addTab(self._profile_tab(), tr("settings.profiles"))

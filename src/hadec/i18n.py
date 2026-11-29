@@ -169,6 +169,8 @@ _BOTH = {
     "review.time": ("Horário", "Time"),
     "review.who": ("Kill", "Kill"),
     "review.sure": ("Confiança", "Confidence"),
+    "review.before": ("Antes", "Before"),
+    "review.after": ("Depois", "After"),
     "review.real": ("Início real", "Real start"),
     "review.real_hint": ("O corte começa no quadro-chave anterior ao início pedido, para não perder "
                          "qualidade.",

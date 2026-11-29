@@ -46,7 +46,7 @@ class Jobs(QObject):
 
     def start(self, function: Callable, done: Callable, failed: Callable,
               progress: Callable | None = None) -> Worker:
-        worker = Worker(function, self)
+        worker = Worker(function)  # sem dono no Qt: quem guarda é self._running
         self._running[worker] = (done, failed, progress)
         # ligar a métodos deste QObject garante que rodem na linha da interface
         worker.done.connect(self._done)
@@ -66,6 +66,7 @@ class Jobs(QObject):
             worker.cancel()
         for worker in list(self._running):
             worker.wait()
+        self._running.clear()
 
     def _call(self, index: int, value) -> None:
         callbacks = self._running.get(self.sender())
@@ -87,5 +88,6 @@ class Jobs(QObject):
     @Slot()
     def _finished(self) -> None:
         worker = self.sender()
-        self._running.pop(worker, None)
-        worker.deleteLater()
+        if worker in self._running:
+            worker.wait()
+            del self._running[worker]

@@ -28,5 +28,8 @@ hadec-gui = "hadec.gui.app:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"hadec.gui" = ["icons/*.svg"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

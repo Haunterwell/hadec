@@ -7,13 +7,16 @@ from PySide6.QtWidgets import QApplication
 
 from .. import settings as store
 from ..i18n import tr
-from .main_window import TITLE, MainWindow
+from . import style
+from .dialogs import TITLE
+from .main_window import MainWindow
 
 
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("HADEC")
     app.setApplicationDisplayName(TITLE)
+    style.apply(app)
     path = store.settings_path()
     settings, restored = store.load(path)
     window = MainWindow(settings, path)
