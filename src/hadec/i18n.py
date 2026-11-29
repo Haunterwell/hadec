@@ -191,6 +191,43 @@ _BOTH = {
     "review.volume": ("Volume", "Volume"),
     "review.play": ("Reproduzir", "Play"),
     "review.pause": ("Pausar", "Pause"),
+    # configurações
+    "common.save": ("Salvar", "Save"),
+    "menu.settings": ("&Configurações", "&Settings"),
+    "menu.open_settings": ("Configurações…", "Settings…"),
+    "settings.title": ("Configurações", "Settings"),
+    "settings.general": ("Geral", "General"),
+    "settings.analysis": ("Análise", "Analysis"),
+    "settings.profiles": ("Perfis", "Profiles"),
+    "settings.language": ("Idioma", "Language"),
+    "settings.subfolder": ("Criar uma subpasta para cada VOD", "Create a subfolder for each VOD"),
+    "settings.pattern": ("Nome dos arquivos", "File names"),
+    "settings.pattern_hint": ("Campos: {jogador}, {n}, {tempo} e {vitima}. {n} é "
+                              "obrigatório.",
+                              "Fields: {jogador} (player), {n} (number), {tempo} (time) and "
+                              "{vitima} (victim). {n} is required."),
+    "settings.pattern_error": ("O nome precisa ter o campo n entre chaves e só usar os campos listados.",
+                               "The name needs the field n in braces and may only use the listed "
+                               "fields."),
+    "settings.fps": ("Quadros por segundo", "Frames per second"),
+    "settings.fps_hint": ("Usado só em vídeos com poucos quadros-chave. Valores maiores deixam a "
+                          "análise mais lenta.",
+                          "Only used in videos with few keyframes. Higher values make the analysis "
+                          "slower."),
+    "settings.ignored": ("Objetivos ignorados,\num por linha", "Ignored objectives,\none per line"),
+    "settings.profiles_hint": ("O nickname, a área e os segundos de um perfil são ajustados na tela "
+                               "principal, com Salvar perfil.",
+                               "The nickname, area and seconds of a profile are set on the main "
+                               "screen, with Save profile."),
+    "settings.new": ("Novo…", "New…"),
+    "settings.rename": ("Renomear…", "Rename…"),
+    "settings.delete": ("Apagar…", "Delete…"),
+    "settings.delete_ask": ("Apagar o perfil {name}?", "Delete the profile {name}?"),
+    "settings.import": ("Importar…", "Import…"),
+    "settings.export": ("Exportar…", "Export…"),
+    "settings.restore": ("Restaurar padrões", "Restore defaults"),
+    "settings.restore_ask": ("Restaurar todas as configurações para os padrões? Os perfis são mantidos.",
+                             "Restore all settings to the defaults? Profiles are kept."),
 }
 
 TEXTS = {"pt": {k: v[0] for k, v in _BOTH.items()}, "en": {k: v[1] for k, v in _BOTH.items()}}

@@ -7,6 +7,7 @@ from PySide6.QtGui import QImage, QPixmap, QValidator
 from PySide6.QtWidgets import QComboBox, QDoubleSpinBox
 
 from ..cuts import MAX_SECONDS
+from ..i18n import tr
 
 
 def clock(seconds: float) -> str:
@@ -90,6 +91,26 @@ def seconds_spin(value: float = 0.0) -> CalmSpin:
     spin.setSuffix(" s")
     spin.setValue(value)
     return spin
+
+
+def combo(options: list[tuple[str, object]], name: str) -> QComboBox:
+    box = CalmCombo()
+    for text, data in options:
+        box.addItem(text, data)
+    box.setAccessibleName(name)
+    return box
+
+
+def choose(box: QComboBox, data) -> None:
+    box.setCurrentIndex(max(0, box.findData(data)))
+
+
+def mode_options() -> list[tuple[str, str]]:
+    return [(tr("mode.clips"), "clips"), (tr("mode.joined"), "joined"), (tr("mode.both"), "both")]
+
+
+def decode_options() -> list[tuple[str, str]]:
+    return [(tr("decode.auto"), "auto"), (tr("decode.gpu"), "gpu"), (tr("decode.cpu"), "cpu")]
 
 
 def to_pixmap(image: np.ndarray) -> QPixmap:

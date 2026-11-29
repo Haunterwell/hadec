@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QFileDialog,
                                QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel,
                                QLineEdit, QMainWindow, QProgressBar, QPushButton,
                                QScrollArea, QVBoxLayout, QWidget)
@@ -25,7 +25,9 @@ from .dialogs import TITLE
 from .region_dialog import RegionDialog
 from .result_dialog import ExportDialog, ResultDialog, no_kills_text
 from .review import ReviewWindow
-from .widgets import CalmCombo, CalmSpin, TimeSpin, clock, seconds_spin
+from .settings_dialog import SettingsDialog
+from .widgets import (CalmCombo, CalmSpin, TimeSpin, choose, clock, combo, decode_options,
+                      mode_options, seconds_spin)
 from .worker import Jobs, Worker
 
 
@@ -52,26 +54,6 @@ class SharedReader:
             return self._reader
 
 
-def combo(options: list[tuple[str, object]], name: str) -> QComboBox:
-    box = CalmCombo()
-    for text, data in options:
-        box.addItem(text, data)
-    box.setAccessibleName(name)
-    return box
-
-
-def choose(box: QComboBox, data) -> None:
-    box.setCurrentIndex(max(0, box.findData(data)))
-
-
-def mode_options() -> list[tuple[str, str]]:
-    return [(tr("mode.clips"), "clips"), (tr("mode.joined"), "joined"), (tr("mode.both"), "both")]
-
-
-def decode_options() -> list[tuple[str, str]]:
-    return [(tr("decode.auto"), "auto"), (tr("decode.gpu"), "gpu"), (tr("decode.cpu"), "cpu")]
-
-
 class MainWindow(QMainWindow):
     def __init__(self, settings: Settings, settings_path: Path, reader_factory: Callable = _new_reader,
                  analyze: Callable = analyze):
@@ -93,6 +75,7 @@ class MainWindow(QMainWindow):
             self.session.settings = replace(settings, last_profile=None)
         self.setWindowTitle(TITLE)
         self.setAcceptDrops(True)
+        self.resize(820, 760)
         self.build()
 
     # --- montagem ---
@@ -145,7 +128,6 @@ class MainWindow(QMainWindow):
         layout.addLayout(result)
         layout.addLayout(bottom)
         self.setCentralWidget(page)
-        self.resize(820, 760)
         self.load()
 
     def _menus(self) -> None:
@@ -163,6 +145,9 @@ class MainWindow(QMainWindow):
         menu.addAction(self.analysis_action)
         menu.addSeparator()
         menu.addAction(self.quit_action)
+        self.settings_action = QAction(tr("menu.open_settings"), self)
+        self.settings_action.triggered.connect(self.open_settings)
+        bar.addMenu(tr("menu.settings")).addAction(self.settings_action)
 
     def _button(self, text: str, action: Callable) -> QPushButton:
         button = QPushButton(text)
@@ -409,6 +394,24 @@ class MainWindow(QMainWindow):
         self.session.settings = replace(self.session.settings, output=Path(folder))
         self.load()
         self.save_settings()
+
+    # --- configurações ---
+
+    def open_settings(self) -> None:
+        old = self.session.settings
+        dialog = SettingsDialog(old, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        s, new = self.session, dialog.value()
+        s.settings = new
+        # com um perfil escolhido, valem os valores do perfil
+        if new.last_profile is None:
+            if (new.before, new.after) != (old.before, old.after):
+                s.set_seconds(new.before, new.after)
+            if new.tolerance != old.tolerance:
+                s.tolerance = new.tolerance
+        self.save_settings()
+        self.build()
 
     # --- análise anterior ---
 
