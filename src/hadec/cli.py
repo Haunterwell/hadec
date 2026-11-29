@@ -1,0 +1,206 @@
+"""Linha de comando do HADEC."""
+
+import argparse
+import sys
+from pathlib import Path
+
+from .analyze import Options, Result, analyze
+from .cuts import plan_cuts
+from .export import export
+from .feed import DEFAULT_IGNORED, group_lines, player_kill
+from .frames import iter_crops
+from .media import MediaError, probe
+from .models import Kill, Region
+from .names import DEFAULT_TOLERANCE
+from .project import load_project, save_project
+
+
+def _plural(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def summary(player: str, kills: list[Kill], clips: int, completed: bool) -> str:
+    sure = sum(k.confirmed for k in kills)
+    text = (f"{player} fez {_plural(len(kills), 'kill', 'kills')}: "
+            f"{_plural(sure, 'confirmada', 'confirmadas')} e "
+            f"{_plural(len(kills) - sure, 'duvidosa', 'duvidosas')} "
+            f"({_plural(clips, 'clipe', 'clipes')}).")
+    return text if completed else text + " Contagem parcial."
+
+
+def _clock(t: float) -> str:
+    return f"{int(t) // 3600:02}:{int(t) // 60 % 60:02}:{t % 60:04.1f}"
+
+
+def _region(text: str) -> Region:
+    try:
+        region = Region(*(float(v) for v in text.split(",")))
+    except (TypeError, ValueError):
+        raise argparse.ArgumentTypeError("use x,y,largura,altura entre 0 e 1") from None
+    if not (0 <= region.x < 1 and 0 <= region.y < 1 and 0 < region.w <= 1 and 0 < region.h <= 1):
+        raise argparse.ArgumentTypeError("use x,y,largura,altura entre 0 e 1")
+    return region
+
+
+def _no_kills(result: Result) -> None:
+    print("Nenhuma kill encontrada. Confira o nickname e a área com test-frame.")
+    if result.common_names:
+        print("Nomes mais lidos: " + ", ".join(result.common_names))
+
+
+def _choose(kills: list[Kill]) -> list[Kill]:
+    sure = [k for k in kills if k.confirmed]
+    mixed = 0 < len(sure) < len(kills)
+    question = (f"Deseja cortar todas? [t] todas ({len(kills)})"
+                + (f"  [c] só confirmadas ({len(sure)})" if mixed else "")
+                + "  [e] escolher  [n] agora não: ")
+    while True:
+        try:
+            reply = input(question).strip().casefold()
+            if reply == "t":
+                return kills
+            if reply == "c" and mixed:
+                return sure
+            if reply == "n":
+                return []
+            if reply == "e":
+                for i, k in enumerate(kills, 1):
+                    doubt = "" if k.confirmed else "  (duvidosa)"
+                    print(f"  {i}. {_clock(k.time)}  {k.killer} -> {k.target}{doubt}")
+                numbers = {int(n) for n in input("Números, separados por vírgula: ").split(",")}
+                if numbers and all(1 <= n <= len(kills) for n in numbers):
+                    return [kills[n - 1] for n in sorted(numbers)]
+        except ValueError:
+            pass
+        except EOFError:
+            return []
+        print("Resposta inválida.")
+
+
+def _analyze(a: argparse.Namespace) -> int:
+    from .ocr import Reader
+
+    info = probe(a.video)
+    options = Options([a.name, *a.alias], a.region, a.start, min(a.end or info.duration, info.duration),
+                      a.fps, a.tolerance, DEFAULT_IGNORED + a.ignore, a.decode)
+    if not 0 <= options.start < options.end:
+        raise MediaError("O trecho a analisar é inválido")
+    def progress(p: float) -> None:
+        print(f"\r{p:6.1%}", end="", file=sys.stderr, flush=True)
+
+    result = analyze(info, options, Reader(), progress, lambda: False)
+    print(file=sys.stderr)
+    save_project(a.project, info, options, result)
+    for w in result.warnings:
+        print(f"Aviso: {w}", file=sys.stderr)
+    if not result.kills:
+        _no_kills(result)
+        return 0
+    clips = len(plan_cuts([(k, 8, 4) for k in result.kills], info.duration, True))
+    print(summary(a.name, result.kills, clips, result.completed))
+    for k in result.kills:
+        print(f"  {_clock(k.time)}  {k.killer} -> {k.target}{'' if k.confirmed else '  (duvidosa)'}")
+    return 0
+
+
+def _export(a: argparse.Namespace) -> int:
+    info, options, result = load_project(a.project)
+    if not a.out.is_dir():
+        raise MediaError(f"A pasta de saída não existe: {a.out}")
+    player = options.names[0]
+    if not result.kills:
+        _no_kills(result)
+        return 0
+
+    def cuts_for(kills: list[Kill]):
+        return plan_cuts([(k, a.before, a.after) for k in kills], info.duration, not a.no_merge)
+
+    print(summary(player, result.kills, len(cuts_for(result.kills)), result.completed))
+    if a.yes == "all":
+        kills = result.kills
+    elif a.yes == "confirmed":
+        kills = [k for k in result.kills if k.confirmed]
+    else:
+        kills = _choose(result.kills)
+    if not kills:
+        print("Nada foi cortado.")
+        return 0
+    report = export(info, cuts_for(kills), player, a.out, a.mode in ("clips", "both"),
+                    a.mode in ("joined", "both"), lambda p: None, lambda: False)
+    for w in report.warnings:
+        print(f"Aviso: {w}", file=sys.stderr)
+    for name, reason in report.failures:
+        print(f"Falhou: {name}: {reason}", file=sys.stderr)
+    for f in report.files:
+        print(f)
+    return 1 if report.failures else 0
+
+
+def _test_frame(a: argparse.Namespace) -> int:
+    from .ocr import Reader
+
+    info = probe(a.video)
+    image = next(iter(iter_crops(info, a.region, a.at, min(a.at + 1, info.duration), 2.0)), None)
+    if image is None:
+        raise MediaError("Não há imagem nesse instante")
+    boxes = Reader().read(image[1])
+    print("Textos: " + " | ".join(b.text for b in boxes))
+    for line in group_lines(boxes):
+        score = player_kill(line, [a.name], a.tolerance, DEFAULT_IGNORED)
+        kind = "ignorada" if score is None else f"kill ({score:.0f})"
+        print(f"{line.killer} -> {line.target}: {kind}")
+    return 0
+
+
+def _parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="hadec", description="HADEC - Deadlock vod cut")
+    sub = p.add_subparsers(required=True)
+
+    def common(q: argparse.ArgumentParser) -> None:
+        q.add_argument("video", type=Path)
+        q.add_argument("--name", required=True)
+        q.add_argument("--region", type=_region, required=True)
+        q.add_argument("--tolerance", type=float, default=DEFAULT_TOLERANCE)
+
+    q = sub.add_parser("test-frame")
+    common(q)
+    q.add_argument("--at", type=float, required=True)
+    q.set_defaults(run=_test_frame)
+
+    q = sub.add_parser("analyze")
+    common(q)
+    q.add_argument("--project", type=Path, required=True)
+    q.add_argument("--alias", action="append", default=[])
+    q.add_argument("--ignore", action="append", default=[])
+    q.add_argument("--start", type=float, default=0.0)
+    q.add_argument("--end", type=float)
+    q.add_argument("--fps", type=float, default=2.0)
+    q.add_argument("--decode", choices=["auto", "gpu", "cpu"], default="auto")
+    q.set_defaults(run=_analyze)
+
+    q = sub.add_parser("export")
+    q.add_argument("project", type=Path)
+    q.add_argument("--out", type=Path, required=True)
+    q.add_argument("--before", type=float, default=8.0)
+    q.add_argument("--after", type=float, default=4.0)
+    q.add_argument("--no-merge", action="store_true")
+    q.add_argument("--mode", choices=["clips", "joined", "both"], default="clips")
+    q.add_argument("--yes", choices=["all", "confirmed"])
+    q.set_defaults(run=_export)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    a = _parser().parse_args(argv)
+    try:
+        return a.run(a)
+    except (MediaError, ValueError, OSError) as e:
+        print(f"Erro: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
