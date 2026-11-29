@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hadec"
+version = "0.1.0"
+description = "HADEC - Deadlock vod cut"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "numpy",
+  "opencv-python-headless",
+  "rapidfuzz",
+  "rapidocr",
+  "onnxruntime",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

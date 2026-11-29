@@ -1,0 +1,10 @@
+.venv/
+vendor/
+samples/
+*.mp4
+*.mkv
+*.webp
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.superpowers/
