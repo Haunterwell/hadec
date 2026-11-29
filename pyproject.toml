@@ -13,13 +13,17 @@ dependencies = [
   "rapidfuzz",
   "rapidocr",
   "onnxruntime",
+  "PySide6",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "pytest-qt"]
 
 [project.scripts]
 hadec = "hadec.cli:main"
+
+[project.gui-scripts]
+hadec-gui = "hadec.gui.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
