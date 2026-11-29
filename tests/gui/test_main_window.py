@@ -317,7 +317,7 @@ def test_warnings_code_is_translated(make, sample_video, qtbot):
 def test_shared_reader_is_made_once():
     made = []
 
-    def factory():
+    def factory(device):
         time.sleep(0.05)
         made.append(1)
         return object()
@@ -335,3 +335,22 @@ def test_startup_is_light():
     code = ("import sys, hadec.gui.main_window; "
             "assert not {'rapidocr', 'onnxruntime'} & set(sys.modules)")
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0
+
+
+def test_reader_is_made_again_when_the_choice_changes():
+    made, choice = [], ["cpu"]
+    shared = SharedReader(lambda device: made.append(device) or object(), lambda: choice[0])
+    first = shared()
+    assert shared() is first
+    choice[0] = "gpu"
+    assert shared() is not first and shared() is shared() and made == ["cpu", "gpu"]
+
+
+def test_reader_follows_the_settings(qtbot, tmp_path, monkeypatch):
+    import hadec.gui.main_window as mod
+    made = []
+    monkeypatch.setattr(mod, "_new_reader", lambda device: made.append(device) or object())
+    w = MainWindow(Settings(language="pt", ocr="gpu"), tmp_path / "s.json")
+    qtbot.addWidget(w)
+    w.reader()
+    assert made == ["gpu"]

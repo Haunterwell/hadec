@@ -37,32 +37,36 @@ def remaining(elapsed: float, p: float) -> float | None:
     return elapsed * (1 - p) / p if p > 0.03 else None
 
 
-def _new_reader():
+def _new_reader(device: str):
     from ..ocr import Reader  # carregar o OCR leva segundos: só quando for usado
-    return Reader()
+    return Reader(device=device)
 
 
 class SharedReader:
-    """Cria o leitor uma única vez, na linha de quem pedir primeiro."""
+    """Cria um leitor para cada escolha (CPU ou GPU), na linha de quem pedir primeiro."""
 
-    def __init__(self, factory: Callable):
-        self._factory, self._reader, self._lock = factory, None, threading.Lock()
+    def __init__(self, factory: Callable, choice: Callable = lambda: "cpu"):
+        self._factory, self._choice = factory, choice
+        self._reader, self._made, self._lock = None, None, threading.Lock()
 
     def __call__(self):
         with self._lock:
-            if self._reader is None:
-                self._reader = self._factory()
+            wanted = self._choice()
+            if self._made != wanted:
+                self._reader = self._factory(wanted)
+                self._made = wanted
             return self._reader
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, settings: Settings, settings_path: Path | None, reader_factory: Callable = _new_reader,
+    def __init__(self, settings: Settings, settings_path: Path | None, reader_factory: Callable | None = None,
                  analyze: Callable = analyze):
         super().__init__()
         self.settings_path = settings_path  # None: não gravar por cima do que não deu para ler
         self.session = Session(settings)
         self.jobs = Jobs(self)
-        self.reader = SharedReader(reader_factory)
+        factory = (lambda device: reader_factory()) if reader_factory else _new_reader
+        self.reader = SharedReader(factory, lambda: self.session.settings.ocr)
         self._analyze = analyze
         self._worker: Worker | None = None
         self._started = 0.0

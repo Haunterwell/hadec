@@ -93,7 +93,7 @@ def _analyze(a: argparse.Namespace) -> int:
     stop = threading.Event()
     handler = signal.signal(signal.SIGINT, lambda *_: stop.set())
     try:
-        result = analyze(info, options, Reader(), progress, stop.is_set)
+        result = analyze(info, options, Reader(device=a.ocr), progress, stop.is_set)
     finally:
         signal.signal(signal.SIGINT, handler)
     print(file=sys.stderr)
@@ -182,6 +182,7 @@ def _parser() -> argparse.ArgumentParser:
     q.add_argument("--start", type=float, default=0.0)
     q.add_argument("--end", type=float)
     q.add_argument("--fps", type=_positive, default=2.0)
+    q.add_argument("--ocr", choices=["cpu", "gpu"], default="cpu")
     q.add_argument("--decode", choices=["auto", "gpu", "cpu"], default="auto")
     q.set_defaults(run=_analyze)
 

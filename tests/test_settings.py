@@ -116,3 +116,17 @@ def test_objectives_the_user_removed_do_not_come_back(tmp_path):
     old_file(p, ["ANDADOR"])  # os antigos que ele apagou continuam apagados
     s = load(p)[0]
     assert "GUARDIÃO" not in s.ignored and "GUARDIÕES DA BASE" in s.ignored
+
+
+def test_text_reading_device(tmp_path):
+    p = tmp_path / "s.json"
+    assert Settings.defaults().ocr == "cpu"
+    save(p, replace(Settings.defaults(), ocr="gpu"))
+    assert load(p) == (replace(Settings.defaults(), ocr="gpu"), False)
+    data = json.loads(p.read_text(encoding="utf-8"))
+    for value, lost in (("cuda", True), (None, True)):
+        p.write_text(json.dumps(data | {"ocr": value}), encoding="utf-8")
+        assert load(p)[0].ocr == "cpu" and load(p)[1] is lost
+    del data["ocr"]  # configuração de antes desta opção
+    p.write_text(json.dumps(data), encoding="utf-8")
+    assert load(p)[0].ocr == "cpu" and not load(p)[1]

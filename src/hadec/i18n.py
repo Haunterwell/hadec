@@ -25,6 +25,12 @@ _BOTH = {
                         "{name} ended early; the file may be incomplete"),
     "error.gpu_failed": ("A GPU não conseguiu decodificar este vídeo",
                          "The GPU could not decode this video"),
+    "error.ocr_no_gpu": (
+        "Nenhuma placa de vídeo foi mais rápida que a CPU; o texto foi lido na CPU",
+        "No graphics card was faster than the CPU; the text was read on the CPU"),
+    "error.ocr_gpu_broken": (
+        "A placa de vídeo falhou durante a leitura; o resto do texto foi lido na CPU",
+        "The graphics card failed while reading; the rest of the text was read on the CPU"),
     "error.no_folder": ("A pasta de saída não existe: {folder}",
                         "The output folder does not exist: {folder}"),
     "error.disk_space": ("Espaço em disco insuficiente na pasta de saída",
@@ -85,6 +91,12 @@ _BOTH = {
     "decode.auto": ("Automático", "Automatic"),
     "decode.gpu": ("GPU", "GPU"),
     "decode.cpu": ("CPU", "CPU"),
+    "ocr.cpu": ("CPU (padrão)", "CPU (default)"),
+    "ocr.gpu": ("Placa de vídeo (GPU)", "Graphics card (GPU)"),
+    "settings.ocr": ("Leitura do texto (OCR)", "Text reading (OCR)"),
+    "settings.ocr_hint": (
+        "A GPU pode ser bem mais rápida. Se ela falhar ou for mais lenta, o HADEC usa a CPU.",
+        "The GPU can be much faster. If it fails or is slower, HADEC uses the CPU."),
     "main.video": ("Vídeo", "Video"),
     "main.videos": ("Vídeos", "Videos"),
     "main.drop_here": ("Arraste um MP4 para cá ou clique em Escolher",

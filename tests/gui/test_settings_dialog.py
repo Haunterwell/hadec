@@ -46,6 +46,7 @@ def test_every_field_is_editable(make, tmp_path):
     d.merge.setChecked(True)
     d.mode.setCurrentIndex(d.mode.findData("joined"))
     d.decode.setCurrentIndex(d.decode.findData("gpu"))
+    d.ocr.setCurrentIndex(d.ocr.findData("gpu"))
     d.fps.setValue(3)
     d.tolerance.setValue(85)
     d.ignored.setPlainText("UM\n\n  DOIS  \n")
@@ -53,7 +54,7 @@ def test_every_field_is_editable(make, tmp_path):
     d.language.setCurrentIndex(d.language.findData("pt"))
     v = d.value()
     assert v == Settings(tmp_path, False, 1.0, 1.5, True, "joined", "gpu", 3.0, 85.0,
-                         ["UM", "DOIS"], "{n}", "pt", [P1, P2], "A")
+                         ["UM", "DOIS"], "{n}", "pt", [P1, P2], "A", ocr="gpu")
     changed = {f.name for f in fields(Settings) if getattr(v, f.name) != getattr(CUSTOM, f.name)}
     assert changed == {f.name for f in fields(Settings)} - {"profiles", "last_profile", "last"}
 
@@ -217,3 +218,11 @@ def test_deleted_profile(window):
     window.next = replace(window.session.settings, profiles=[P2], last_profile=None)
     window.open_settings()
     assert window.profile.currentData() is None and window.nickname.text() == "NA"
+
+
+def test_text_reading_device(qtbot):
+    d = SettingsDialog(Settings(language="pt", ocr="gpu"))
+    qtbot.addWidget(d)
+    assert d.ocr.currentData() == "gpu" and d.value().ocr == "gpu"
+    d.ocr.setCurrentIndex(0)
+    assert d.value().ocr == "cpu"

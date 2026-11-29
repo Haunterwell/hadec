@@ -115,6 +115,10 @@ def mode_options() -> list[tuple[str, str]]:
     return [(tr("mode.clips"), "clips"), (tr("mode.joined"), "joined"), (tr("mode.both"), "both")]
 
 
+def ocr_options() -> list[tuple[str, str]]:
+    return [(tr("ocr.cpu"), "cpu"), (tr("ocr.gpu"), "gpu")]
+
+
 def decode_options() -> list[tuple[str, str]]:
     return [(tr("decode.auto"), "auto"), (tr("decode.gpu"), "gpu"), (tr("decode.cpu"), "cpu")]
 

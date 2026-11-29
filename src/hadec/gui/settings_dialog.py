@@ -14,7 +14,7 @@ from ..i18n import notice, tr
 from ..media import MediaError
 from ..settings import Profile, Settings
 from . import dialogs
-from .widgets import CalmSpin, choose, combo, decode_options, fit, mode_options, seconds_spin
+from .widgets import CalmSpin, choose, combo, decode_options, fit, mode_options, ocr_options, seconds_spin
 
 
 class SettingsDialog(QDialog):
@@ -86,6 +86,10 @@ class SettingsDialog(QDialog):
         page = QWidget()
         form = QFormLayout(page)
         self.decode = combo(decode_options(), tr("main.decode"))
+        self.ocr = combo(ocr_options(), tr("settings.ocr"))
+        ocr_hint = QLabel(tr("settings.ocr_hint"))
+        ocr_hint.setProperty("muted", True)
+        ocr_hint.setWordWrap(True)
         self.fps = CalmSpin()
         self.fps.setRange(0.5, 60)
         self.fps.setSingleStep(0.5)
@@ -100,6 +104,8 @@ class SettingsDialog(QDialog):
         fps_hint.setProperty("muted", True)
         fps_hint.setWordWrap(True)
         form.addRow(tr("main.decode"), self.decode)
+        form.addRow(tr("settings.ocr"), self.ocr)
+        form.addRow("", ocr_hint)
         form.addRow(tr("settings.fps"), self.fps)
         form.addRow("", fps_hint)
         form.addRow(tr("main.tolerance"), self.tolerance)
@@ -150,6 +156,7 @@ class SettingsDialog(QDialog):
         self.merge.setChecked(s.merge)
         choose(self.mode, s.mode)
         choose(self.decode, s.decode)
+        choose(self.ocr, s.ocr)
         self.fps.setValue(s.fps)
         self.tolerance.setValue(s.tolerance)
         self.ignored.setPlainText("\n".join(s.ignored))
@@ -162,7 +169,7 @@ class SettingsDialog(QDialog):
                         self.after.value(), self.merge.isChecked(), self.mode.currentData(),
                         self.decode.currentData(), self.fps.value(), self.tolerance.value(), ignored,
                         self.pattern.text(), self.language.currentData(), list(self._profiles),
-                        self._last, self._fields)
+                        self._last, self._fields, self.ocr.currentData())
 
     def _check(self, *_) -> None:
         ok = valid_pattern(self.pattern.text())

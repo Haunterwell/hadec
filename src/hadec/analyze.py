@@ -185,6 +185,9 @@ def analyze(info: VideoInfo, options: Options, reader, progress: Callable[[float
 
         with ThreadPoolExecutor(workers) as pool:
             kills = sorted(pool.map(refined, kills), key=lambda k: k.time)
+    warning = getattr(reader, "warning", None)
+    if warning:
+        warnings.append(warning)
     if completed:
         progress(1.0)
     common = [] if kills else [name for name, _ in killers.most_common(5)]

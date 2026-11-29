@@ -49,6 +49,7 @@ class Settings:
     profiles: list[Profile] = field(default_factory=list)
     last_profile: str | None = None
     last: Profile | None = None  # campos do jogador ao fechar
+    ocr: str = "cpu"
 
     @staticmethod
     def defaults() -> "Settings":
@@ -107,7 +108,7 @@ _READERS = {
     "after": seconds, "merge": boolean, "mode": choice("clips", "joined", "both"),
     "decode": choice("auto", "gpu", "cpu"), "fps": number(0.5, 60), "tolerance": _tolerance,
     "ignored": texts, "pattern": _pattern, "language": choice("pt", "en"),
-    "last_profile": optional(text), "last": optional(_profile),
+    "last_profile": optional(text), "last": optional(_profile), "ocr": choice("cpu", "gpu"),
 }
 
 
