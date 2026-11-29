@@ -11,23 +11,15 @@ from .cuts import plan_cuts
 from .export import export
 from .feed import DEFAULT_IGNORED, group_lines, player_kill
 from .frames import iter_crops
+from .i18n import summary_text
 from .media import MediaError, probe
 from .models import Kill, Region
 from .names import DEFAULT_TOLERANCE
 from .project import check_target, load_project, save_project
 
 
-def _plural(n: int, one: str, many: str) -> str:
-    return f"{n} {one if n == 1 else many}"
-
-
 def summary(player: str, kills: list[Kill], clips: int, completed: bool) -> str:
-    sure = sum(k.confirmed for k in kills)
-    text = (f"{player} fez {_plural(len(kills), 'kill', 'kills')}: "
-            f"{_plural(sure, 'confirmada', 'confirmadas')} e "
-            f"{_plural(len(kills) - sure, 'duvidosa', 'duvidosas')} "
-            f"({_plural(clips, 'clipe', 'clipes')}).")
-    return text if completed else text + " Contagem parcial."
+    return summary_text(player, kills, clips, completed, "pt")
 
 
 def _clock(t: float) -> str:
