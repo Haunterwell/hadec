@@ -57,7 +57,7 @@ def test_bad_fields_fall_back_one_by_one(tmp_path):
              "output": 5, "last_profile": 7}
     p.write_text(json.dumps(data), encoding="utf-8")
     s, restored = load(p)
-    assert restored is False and s == replace(Settings.defaults(), after=9.0)
+    assert restored is True and s == replace(Settings.defaults(), after=9.0)
 
 
 def test_nan_is_rejected(tmp_path):

@@ -7,10 +7,11 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .analyze import Options, Result
-from .cuts import Cut, plan_cuts, safe_name
+from .checks import BAD, boolean, number, optional, region, text, texts
+from .cuts import MAX_SECONDS, Cut, plan_cuts, safe_name
 from .media import MediaError
 from .models import Kill, Region, VideoInfo
-from .project import dump, parse
+from .project import dump, parse, parse_kill
 from .settings import Profile, Settings, data_folder, write_json
 
 VERSION = 1
@@ -24,6 +25,8 @@ class Item:
     after: float
     selected: bool
     manual: bool = False
+    own_before: bool = False  # ajustado só nesta kill
+    own_after: bool = False
 
 
 def can_write(folder: Path) -> bool:
@@ -32,6 +35,18 @@ def can_write(folder: Path) -> bool:
             return True
     except OSError:
         return False
+
+
+def _fields(p: dict) -> Profile:
+    return Profile("", text(p["nickname"]), texts(p["aliases"]), number(0, 100)(p["tolerance"]),
+                   optional(region)(p["region"]), number(0, MAX_SECONDS)(p["before"]),
+                   number(0, MAX_SECONDS)(p["after"]))
+
+
+def _item(i: dict, video: VideoInfo) -> Item:
+    return Item(parse_kill(i["kill"], video), number(0, MAX_SECONDS)(i["before"]),
+                number(0, MAX_SECONDS)(i["after"]), boolean(i["selected"]), boolean(i["manual"]),
+                boolean(i["own_before"]), boolean(i["own_after"]))
 
 
 class Session:
@@ -49,6 +64,7 @@ class Session:
         self.result: Result | None = None
         self.items: list[Item] = []
         self.analyzed: Options | None = None
+        self._writable: tuple[Path, bool] | None = None
 
     # --- preenchimento ---
 
@@ -65,8 +81,8 @@ class Session:
     def set_seconds(self, before: float, after: float) -> None:
         """Troca os segundos padrão, sem mexer nas kills já ajustadas uma a uma."""
         for i in self.items:
-            i.before = before if i.before == self.before else i.before
-            i.after = after if i.after == self.after else i.after
+            i.before = i.before if i.own_before else before
+            i.after = i.after if i.own_after else after
         self.before, self.after = before, after
 
     def to_profile(self, name: str) -> Profile:
@@ -76,7 +92,8 @@ class Session:
     def video_missing(self) -> bool:
         return self.video is None or not self.video.path.is_file()
 
-    def problems(self) -> list[str]:
+    def problems(self, quick: bool = False) -> list[str]:
+        """O que impede analisar; `quick` reaproveita o último teste de gravação da pasta."""
         found = []
         if self.video_missing():
             found.append("no_video")
@@ -89,9 +106,14 @@ class Session:
         output = self.settings.output
         if output is None or not output.is_dir():
             found.append("no_output")
-        elif not can_write(output):
+        elif not self._can_write(output, quick):
             found.append("output_not_writable")
         return found
+
+    def _can_write(self, output: Path, quick: bool) -> bool:
+        if not (quick and self._writable and self._writable[0] == output):
+            self._writable = output, can_write(output)
+        return self._writable[1]
 
     def options(self) -> Options:
         names = list(dict.fromkeys(n.strip() for n in [self.nickname, *self.aliases] if n.strip()))
@@ -109,6 +131,16 @@ class Session:
     @property
     def player(self) -> str:
         return self.analyzed.names[0] if self.analyzed else self.nickname.strip()
+
+    def adjust(self, item: Item, name: str, value: float) -> None:
+        """Muda os segundos de uma kill só; ela deixa de seguir o padrão."""
+        setattr(item, name, value)
+        setattr(item, f"own_{name}", True)
+
+    def edited(self) -> bool:
+        """Há algo feito à mão que se perderia com outra análise?"""
+        return any(i.manual or i.own_before or i.own_after or i.selected != i.kill.confirmed
+                   for i in self.items)
 
     def add_manual(self, time: float) -> Item:
         time = min(max(0.0, time), self.video.duration)
@@ -145,7 +177,9 @@ class Session:
     # --- arquivo da análise ---
 
     def file(self) -> Path:
-        digest = hashlib.sha256(str(self.video.path).casefold().encode()).hexdigest()[:8]
+        a = self.analyzed
+        key = f"{self.video.path}|{a.names[0]}|{a.start:.1f}|{a.end:.1f}".casefold()
+        digest = hashlib.sha256(key.encode()).hexdigest()[:8]
         name = safe_name(self.video.path.stem, 100) or "vod"
         return data_folder() / "analises" / f"{name}-{digest}.json"
 
@@ -169,12 +203,13 @@ class Session:
                 raise ValueError
             s = Session(settings)
             s.video, s.analyzed, s.result = parse(data["project"])
-            p = data["profile"]
-            s.apply_profile(Profile(**(p | {"region": Region(**p["region"]) if p["region"] else None})))
+            if not s.video.path.is_absolute() or not isinstance(data["items"], list):
+                raise ValueError
+            s.apply_profile(_fields(data["profile"]))
             s.start, s.end = s.analyzed.start, s.analyzed.end
-            s.items = [Item(**(i | {"kill": Kill(**i["kill"])})) for i in data["items"]]
+            s.items = [_item(i, s.video) for i in data["items"]]
             return s
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        except (OSError, *BAD) as e:
             raise MediaError(f"{Path(path).name} não é uma análise válida", "bad_project",
                              name=Path(path).name) from e
 

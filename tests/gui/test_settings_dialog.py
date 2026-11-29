@@ -55,7 +55,7 @@ def test_every_field_is_editable(make, tmp_path):
     assert v == Settings(tmp_path, False, 1.0, 1.5, True, "joined", "gpu", 3.0, 85.0,
                          ["UM", "DOIS"], "{n}", "pt", [P1, P2], "A")
     changed = {f.name for f in fields(Settings) if getattr(v, f.name) != getattr(CUSTOM, f.name)}
-    assert changed == {f.name for f in fields(Settings)} - {"profiles", "last_profile"}
+    assert changed == {f.name for f in fields(Settings)} - {"profiles", "last_profile", "last"}
 
 
 def test_invalid_pattern_blocks(make):

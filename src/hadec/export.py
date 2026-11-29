@@ -107,12 +107,15 @@ def export(info: VideoInfo, cuts: list[Cut], player: str, folder: Path, clips: b
             if joined and cuts and not cancelled():
                 title = joined_name(player)
                 try:
-                    target = _export_joined(info, cuts, temp, folder / title, cancelled, report)
+                    target = _export_joined(
+                        info, cuts, temp, folder / title, cancelled, report,
+                        lambda p: progress((done + p) / total))
                     if target:
                         report.files.append(target)
                 except (MediaError, OSError) as e:
                     report.failures.append((title, _notice(e)))
-                progress(1.0)
+                if not cancelled():
+                    progress(1.0)
     except PermissionError as e:
         raise MediaError(f"Sem permissão para gravar em {folder}", "no_permission",
                          folder=str(folder)) from e
@@ -124,7 +127,8 @@ def _notice(e: Exception) -> Notice:
 
 
 def _export_joined(info: VideoInfo, cuts: list[Cut], temp: Path, wanted: Path,
-                   cancelled: Callable[[], bool], report: ExportReport) -> Path | None:
+                   cancelled: Callable[[], bool], report: ExportReport,
+                   progress: Callable[[float], None]) -> Path | None:
     # o quadro-chave pode recuar o início e fazer dois cortes se encontrarem
     spans = merge_cuts([Cut(real_start(info, c), c.end, c.kills) for c in cuts])
     parts, seconds = [], 0.0
@@ -140,7 +144,8 @@ def _export_joined(info: VideoInfo, cuts: list[Cut], temp: Path, wanted: Path,
             continue
         parts.append(part)
         seconds += span.end - span.start
-    if not parts:
+        progress((i + 1) / (len(spans) + 1))
+    if not parts or cancelled():
         return None
     out = temp / "todas.mp4"
     _join(parts, temp, out)

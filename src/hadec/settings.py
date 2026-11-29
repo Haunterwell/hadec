@@ -2,13 +2,14 @@
 
 import ctypes
 import json
-import math
 import os
 import shutil
-from dataclasses import asdict, dataclass, field, fields, replace
+import time
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
-from .cuts import DEFAULT_PATTERN, MAX_SECONDS, valid_pattern
+from .checks import BAD, boolean, choice, number, optional, region, seconds, text, texts
+from .cuts import DEFAULT_PATTERN, valid_pattern
 from .feed import DEFAULT_IGNORED
 from .media import MediaError
 from .models import Region
@@ -46,6 +47,7 @@ class Settings:
     language: str = "en"
     profiles: list[Profile] = field(default_factory=list)
     last_profile: str | None = None
+    last: Profile | None = None  # campos do jogador ao fechar
 
     @staticmethod
     def defaults() -> "Settings":
@@ -76,108 +78,90 @@ def write_json(path: Path, data: dict) -> None:
 
 # --- leitura campo a campo: o que for inválido volta ao padrão ---
 
-def _number(low: float, high: float):
-    def read(v):
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
-            raise ValueError
-        if not low <= v <= high:
-            raise ValueError
-        return float(v)
-    return read
-
-
-def _seconds(v):
-    return round(_number(0, MAX_SECONDS)(v) * 2) / 2
-
-
-def _choice(*options):
-    def read(v):
-        if v not in options:
-            raise ValueError
-        return v
-    return read
-
-
-def _bool(v):
-    if not isinstance(v, bool):
-        raise ValueError
-    return v
-
-
-def _text(v):
-    if not isinstance(v, str):
-        raise ValueError
-    return v
-
-
-def _texts(v):
-    if not isinstance(v, list):
-        raise ValueError
-    return [_text(x) for x in v]
-
-
 def _pattern(v):
-    if not valid_pattern(_text(v)):
+    if not valid_pattern(text(v)):
         raise ValueError
     return v
 
 
-def _optional(read):
-    return lambda v: None if v is None else read(v)
-
-
-def _region(v) -> Region:
-    unit = _number(0, 1)
-    r = Region(unit(v["x"]), unit(v["y"]), unit(v["w"]), unit(v["h"]))
-    if r.w <= 0 or r.h <= 0:
-        raise ValueError
-    return r
-
-
-_tolerance = _number(50, 100)
+_tolerance = number(50, 100)
 
 
 def _profile(v) -> Profile:
-    if not _text(v["name"]).strip():
+    if not text(v["name"]).strip():
         raise ValueError
-    return Profile(v["name"], _text(v["nickname"]), _texts(v["aliases"]), _tolerance(v["tolerance"]),
-                   _optional(_region)(v["region"]), _seconds(v["before"]), _seconds(v["after"]))
+    return Profile(v["name"], text(v["nickname"]), texts(v["aliases"]), _tolerance(v["tolerance"]),
+                   optional(region)(v["region"]), seconds(v["before"]), seconds(v["after"]))
+
+
+def _folder(v) -> Path:
+    path = Path(text(v))
+    if not path.is_absolute():
+        raise ValueError
+    return path
 
 
 _READERS = {
-    "output": _optional(lambda v: Path(_text(v))), "subfolder": _bool, "before": _seconds,
-    "after": _seconds, "merge": _bool, "mode": _choice("clips", "joined", "both"),
-    "decode": _choice("auto", "gpu", "cpu"), "fps": _number(0.5, 60), "tolerance": _tolerance,
-    "ignored": _texts, "pattern": _pattern, "language": _choice("pt", "en"),
-    "profiles": lambda v: [_profile(x) for x in v], "last_profile": _optional(_text),
+    "output": optional(_folder), "subfolder": boolean, "before": seconds,
+    "after": seconds, "merge": boolean, "mode": choice("clips", "joined", "both"),
+    "decode": choice("auto", "gpu", "cpu"), "fps": number(0.5, 60), "tolerance": _tolerance,
+    "ignored": texts, "pattern": _pattern, "language": choice("pt", "en"),
+    "last_profile": optional(text), "last": optional(_profile),
 }
 
 
-def load(path: Path) -> tuple[Settings, bool]:
-    settings = Settings.defaults()
+def load(path: Path, attempts: int = 4) -> tuple[Settings, bool]:
+    """Lê as configurações; o segundo valor diz se algo foi descartado (o original vira .bak).
+
+    Lança OSError se o arquivo existe e não pôde ser lido ou copiado: aí não se deve gravar por cima.
+    """
+    path = Path(path)
+    data = None
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        data = json.loads(_read(path, attempts))
     except FileNotFoundError:
-        return settings, False
-    except (OSError, UnicodeDecodeError):
-        text = None
-    try:
-        data = json.loads(text) if text is not None else None
-        if not isinstance(data, dict) or data.get("version") != VERSION:
-            raise ValueError
-    except ValueError:
+        return Settings.defaults(), False
+    except (ValueError, RecursionError):
+        pass
+    settings, lost = Settings.defaults(), True
+    if isinstance(data, dict) and data.get("version") == VERSION:
+        settings, lost = _settings(data)
+    if lost:
+        shutil.copyfile(path, path.with_name(path.name + ".bak"))
+    return settings, lost
+
+
+def _read(path: Path, attempts: int) -> str:
+    for left in range(attempts - 1, -1, -1):
         try:
-            shutil.copyfile(path, Path(path).with_name(Path(path).name + ".bak"))
-        except OSError:
-            pass
-        return settings, True
-    for f in fields(Settings):
-        if f.name in data:
+            return path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            raise
+        except OSError:  # o antivírus pode segurar o arquivo por um instante
+            if not left:
+                raise
+            time.sleep(0.2)
+    raise AssertionError
+
+
+def _settings(data: dict) -> tuple[Settings, bool]:
+    settings, lost = Settings.defaults(), False
+    for name, read in _READERS.items():
+        if name in data:
             try:
-                settings = replace(settings, **{f.name: _READERS[f.name](data[f.name])})
-            except (ValueError, KeyError, TypeError):
-                pass
-    return settings, False
+                settings = replace(settings, **{name: read(data[name])})
+            except BAD:
+                lost = True
+    profiles = data.get("profiles", [])
+    if not isinstance(profiles, list):
+        profiles, lost = [], True
+    good = []
+    for p in profiles:
+        try:
+            good.append(_profile(p))
+        except BAD:
+            lost = True
+    return replace(settings, profiles=good), lost
 
 
 def save(path: Path, settings: Settings) -> None:
@@ -197,7 +181,7 @@ def import_profiles(path: Path, existing: list[Profile]) -> list[Profile]:
         if data["kind"] != _PROFILES or data["version"] != VERSION:
             raise ValueError
         new = [_profile(p) for p in data["profiles"]]
-    except (OSError, ValueError, KeyError, TypeError) as e:
+    except (OSError, *BAD) as e:
         raise MediaError(f"{Path(path).name} não é um arquivo de perfis válido", "bad_project",
                          name=Path(path).name) from e
     result = list(existing)
