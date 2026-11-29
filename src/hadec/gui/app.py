@@ -6,14 +6,14 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QLockFile, QTimer
+from PySide6.QtCore import QEvent, QLockFile, QTimer
 from PySide6.QtWidgets import QApplication
 
 from .. import settings as store
 from ..i18n import tr
 from ..settings import Settings
 from . import dialogs, style
-from .language import apply_language
+from .language import apply_language, release_language
 from .main_window import MainWindow
 
 
@@ -71,12 +71,19 @@ def main() -> int:
         lock = QLockFile("")
     if lock is None:
         dialogs.show_info(None, tr("main.already_open"))
+        release_language()
         return 0
     window = MainWindow(settings, path)
     window.show()
     if message:
         QTimer.singleShot(0, lambda: window.show_info(tr(message)))
-    return app.exec()
+    code = app.exec()
+    # a janela e o tradutor têm de sumir antes do QApplication
+    window.deleteLater()
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+    del window
+    release_language()
+    return code
 
 
 if __name__ == "__main__":
