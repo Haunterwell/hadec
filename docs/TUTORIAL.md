@@ -44,6 +44,20 @@ Clique em **Marcar área e testar…**.
 - **Gerar**: clipes separados, vídeo único ou os dois.
 - **Pasta de saída**: onde os clipes serão gravados.
 
+### Separar por partida (opcional)
+
+Uma VOD costuma ter várias partidas. Ligue **Separar por partida** para que cada uma ganhe uma pasta própria.
+
+1. Clique em **Marcar relógio…**.
+2. Escolha **Relógio (recomendado)** e arraste um retângulo sobre o relógio da partida, no topo da tela. Clique em **Testar**: deve aparecer o tempo, como `15:17`.
+3. Use **Código da partida** só se o relógio não aparecer. O código costuma ser pequeno e pode ficar coberto pela sobreposição da live.
+
+Ao exportar, o HADEC lê o relógio em cada kill e cria pastas como `Partida 1 - 02-12-2026`, com a data do dia do corte. Os clipes de cada partida ficam na pasta dela.
+
+Marque **Partida inteira** para gravar também a partida do começo ao fim (`Partida 1 - completa.mp4`). Os segundos de **Antes da kill** e **Depois da kill** viram uma margem no começo e no fim. Uma partida inteira ocupa bastante espaço: cerca de 2 GB para 35 minutos em 1080p.
+
+Só aparecem partidas em que o jogador fez pelo menos uma kill.
+
 ## 5. Analise
 
 Clique em **Analisar** e acompanhe o progresso. Dá para cancelar: as kills já encontradas são mantidas.

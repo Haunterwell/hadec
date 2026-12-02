@@ -44,6 +44,20 @@ Click **Mark area and test…**.
 - **Create**: separate clips, a single video or both.
 - **Output folder**: where the clips are saved.
 
+### Split by match (optional)
+
+A VOD usually has several matches. Turn on **Split by match** to give each one its own folder.
+
+1. Click **Mark clock…**.
+2. Choose **Clock (recommended)** and drag a rectangle over the match clock, at the top of the screen. Click **Test**: it should show the time, such as `15:17`.
+3. Use **Match code** only if the clock is not shown. The code is usually small and may be covered by the stream overlay.
+
+When exporting, HADEC reads the clock at each kill and creates folders such as `Match 1 - 2026-12-02`, with the date of the day you cut. Each match's clips go in its folder.
+
+Check **Whole match** to also save the match from start to end (`Match 1 - full.mp4`). The **Before the kill** and **After the kill** seconds become a margin at the start and end. A whole match takes a lot of space: about 2 GB for 35 minutes at 1080p.
+
+Only matches where the player made at least one kill are found.
+
 ## 5. Analyze
 
 Click **Analyze** and follow the progress. You can cancel: the kills already found are kept.
