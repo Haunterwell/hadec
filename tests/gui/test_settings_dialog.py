@@ -55,7 +55,8 @@ def test_every_field_is_editable(make, tmp_path):
     assert v == Settings(tmp_path, False, 1.0, 1.5, True, "joined", 3.0, 85.0,
                          ["UM", "DOIS"], "{n}", "pt", [P1, P2], "A", ocr="gpu")
     changed = {f.name for f in fields(Settings) if getattr(v, f.name) != getattr(CUSTOM, f.name)}
-    assert changed == {f.name for f in fields(Settings)} - {"profiles", "last_profile", "last"}
+    assert changed == {f.name for f in fields(Settings)} - {"profiles", "last_profile", "last",
+                                                         "whole_match"}  # janela principal
 
 
 def test_invalid_pattern_blocks(make):
@@ -225,3 +226,7 @@ def test_text_reading_device(qtbot):
     assert d.ocr.currentData() == "gpu" and d.value().ocr == "gpu"
     d.ocr.setCurrentIndex(0)
     assert d.value().ocr == "cpu"
+
+
+def test_whole_match_is_kept(make):
+    assert make(replace(CUSTOM, whole_match=True)).value().whole_match is True

@@ -43,7 +43,6 @@ class Settings:
     after: float = 4.0
     merge: bool = True
     mode: str = "clips"
-    whole_match: bool = False
     fps: float = 2.0
     tolerance: float = DEFAULT_TOLERANCE
     ignored: list[str] = field(default_factory=lambda: list(DEFAULT_IGNORED))
@@ -53,6 +52,7 @@ class Settings:
     last_profile: str | None = None
     last: Profile | None = None  # campos do jogador ao fechar
     ocr: str = "cpu"
+    whole_match: bool = False
 
     @staticmethod
     def defaults() -> "Settings":

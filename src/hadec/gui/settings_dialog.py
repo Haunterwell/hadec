@@ -23,6 +23,7 @@ class SettingsDialog(QDialog):
         self._profiles = list(settings.profiles)
         self._last = settings.last_profile
         self._fields = settings.last
+        self._whole = settings.whole_match  # fica na janela principal
         self._output: Path | None = None
         self.setWindowTitle(tr("settings.title"))
         tabs = QTabWidget()
@@ -166,7 +167,7 @@ class SettingsDialog(QDialog):
                         self.after.value(), self.merge.isChecked(), self.mode.currentData(),
                         self.fps.value(), self.tolerance.value(), ignored,
                         self.pattern.text(), self.language.currentData(), list(self._profiles),
-                        self._last, self._fields, self.ocr.currentData())
+                        self._last, self._fields, self.ocr.currentData(), self._whole)
 
     def _check(self, *_) -> None:
         ok = valid_pattern(self.pattern.text())
