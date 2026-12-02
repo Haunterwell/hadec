@@ -253,7 +253,10 @@ class Session:
 
     def file(self) -> Path:
         a = self.analyzed
-        key = f"{self.video.path}|{a.names[0]}|{a.start:.1f}|{a.end:.1f}".casefold()
+        who = a.names[0]
+        if a.players:  # Campeonato: a lista toda, para não cair no arquivo de outra análise
+            who = "campeonato:" + ",".join(p[0] for p in a.players)
+        key = f"{self.video.path}|{who}|{a.start:.1f}|{a.end:.1f}".casefold()
         digest = hashlib.sha256(key.encode()).hexdigest()[:8]
         name = safe_name(self.video.path.stem, 100) or "vod"
         return data_folder() / "analises" / f"{name}-{digest}.json"

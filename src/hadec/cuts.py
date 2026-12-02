@@ -52,7 +52,8 @@ def plan_player_cuts(items: list[tuple[Kill, float, float]], duration: float,
         else:
             cuts.append(Cut(start, end, (kill,)))
         last[kill.player] = kill
-    return result
+    # um "antes" longo pode fazer um corte voltar sobre um anterior do mesmo jogador
+    return {player: merge_cuts(cuts) for player, cuts in result.items()}
 
 
 def player_folder(player: str) -> str:

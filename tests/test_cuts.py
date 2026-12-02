@@ -103,3 +103,11 @@ def test_player_folder():
     from hadec.cuts import player_folder
     assert player_folder("A/B") == "A_B" and player_folder("..") == "jogador"
     assert player_folder("CON") == "CON_"
+
+
+def test_player_cuts_join_any_overlap():
+    from hadec.cuts import plan_player_cuts
+    # 132 fica a mais de 30 s de 100, mas o "antes" longo de 140 volta até 100
+    k = [Kill(t, "ALFA", "X", True, 5, 100, "ALFA") for t in (100.0, 132.0, 140.0)]
+    cuts = plan_player_cuts([(k[0], 0, 5), (k[1], 0, 0), (k[2], 40, 0)], 600)["ALFA"]
+    assert [(c.start, c.end, len(c.kills)) for c in cuts] == [(100.0, 140.0, 3)]

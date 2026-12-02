@@ -330,3 +330,15 @@ def test_add_manual_player(session):
     championship(session)
     assert session.add_manual(5, "MUSO").kill.player == "MUSO"
     assert session.add_manual(6).kill.player == session.player
+
+
+def test_championship_file_does_not_overwrite_others(session, tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "ap"))
+    session.nickname = "ALECRIM"
+    session.set_result(Result([pk(10, "ALECRIM")], True, [], []))
+    normal = session.file()
+    championship(session)
+    first = session.file()
+    session.players = [["ALECRIM"], ["PAPAIA"]]
+    session.set_result(Result([pk(10, "ALECRIM")], True, [], []))
+    assert len({normal, first, session.file()}) == 3
