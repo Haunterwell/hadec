@@ -94,6 +94,13 @@ _BOTH = {
     "match.read": ("Lido: {value}", "Read: {value}"),
     "region.no_clock": ("Não li um relógio aqui.", "No clock read here."),
     "region.no_code": ("Não li um código aqui.", "No code read here."),
+    "preview.empty": ("Arraste a VOD aqui", "Drop the VOD here"),
+    "preview.change": ("Trocar vídeo…", "Change video…"),
+    "preview.adjust": ("Ajustar:", "Adjust:"),
+    "preview.killfeed": ("Killfeed", "Kill feed"),
+    "preview.clock": ("Relógio", "Clock"),
+    "preview.span_from": ("Analisar de", "Analyze from"),
+    "preview.span_to": ("até", "to"),
     # tela principal
     "common.choose": ("Escolher…", "Choose…"),
     "common.yes": ("Sim", "Yes"),

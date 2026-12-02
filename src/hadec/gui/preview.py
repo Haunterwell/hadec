@@ -1,15 +1,25 @@
 """Quadro do vídeo com as áreas desenhadas por cima."""
 
-import numpy as np
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import QWidget
+from collections.abc import Callable
 
-from ..models import Region
+import numpy as np
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QHBoxLayout, QLabel, QListWidget,
+                               QListWidgetItem, QPushButton, QSlider, QStackedWidget, QVBoxLayout,
+                               QWidget)
+
+from ..feed import classify, group_lines
+from ..frames import cut_out, grab_frame
+from ..i18n import notice, tr
+from ..matches import CLOCK, CODE, MatchArea, read_mark
+from ..models import Region, VideoInfo
 from . import style
-from .widgets import to_pixmap
+from .widgets import TimeSpin, clock, plain, to_pixmap
 
 MINIMUM = 0.02
+SUGGESTION = Region(0, 0.17, 0.25, 0.25)
+MATCH_SUGGESTION = Region(0.46, 0.005, 0.08, 0.04)  # relógio no topo, ao centro
 
 
 class RegionView(QWidget):
@@ -27,6 +37,8 @@ class RegionView(QWidget):
         self._color = style.ACCENT
         self._label = ""
         self._passive: tuple[Region | None, str, str] = (None, "", "")
+        self._dashed = False
+        self._passive_dashed = False
         self.setCursor(Qt.CursorShape.CrossCursor)
         self.setMinimumSize(320, 180)
 
@@ -63,6 +75,14 @@ class RegionView(QWidget):
     def passive(self) -> tuple[Region | None, str, str]:
         return self._passive
 
+    def set_dashed(self, active: bool, passive: bool = False) -> None:
+        """Tracejado = só uma sugestão, ainda não marcada."""
+        self._dashed, self._passive_dashed = active, passive
+        self.update()
+
+    def dashed(self) -> bool:
+        return self._dashed
+
     def region(self) -> Region | None:
         return self._region
 
@@ -97,6 +117,7 @@ class RegionView(QWidget):
         self._from = self._to = None
         if r.width() >= MINIMUM and r.height() >= MINIMUM:
             self._region = Region(r.x(), r.y(), r.width(), r.height())
+            self._dashed = False
             self.changed.emit()
         self.update()
 
@@ -111,23 +132,28 @@ class RegionView(QWidget):
         passive, color, label = self._passive
         if passive is not None:
             self._draw(painter, frame, QRectF(passive.x, passive.y, passive.w, passive.h),
-                       color or style.GOOD, label)
+                       color or style.GOOD, label, self._passive_dashed)
         unit = None
         if self._from is not None:
             unit = QRectF(self._from, self._to).normalized()
         elif self._region:
             unit = QRectF(self._region.x, self._region.y, self._region.w, self._region.h)
         if unit is not None:
-            self._draw(painter, frame, unit, self._color, self._label)
+            self._draw(painter, frame, unit, self._color, self._label,
+                       self._dashed and self._from is None)
 
-    def _draw(self, painter: QPainter, frame: QRectF, unit: QRectF, color: str, label: str) -> None:
+    def _draw(self, painter: QPainter, frame: QRectF, unit: QRectF, color: str, label: str,
+              dashed: bool = False) -> None:
         area = QRectF(frame.x() + unit.x() * frame.width(),
                       frame.y() + unit.y() * frame.height(),
                       unit.width() * frame.width(), unit.height() * frame.height())
         line = QColor(color)
         fill = QColor(color)
-        fill.setAlpha(0x30)
-        painter.setPen(QPen(line, 2))
+        fill.setAlpha(0x18 if dashed else 0x30)
+        pen = QPen(line, 2)
+        if dashed:
+            pen.setStyle(Qt.PenStyle.DashLine)
+        painter.setPen(pen)
         painter.setBrush(fill)
         painter.drawRect(area)
         if not label:
@@ -144,3 +170,319 @@ class RegionView(QWidget):
         painter.drawRoundedRect(tag, 4, 4)
         painter.setPen(QColor(style.ON_ACCENT))
         painter.drawText(tag, Qt.AlignmentFlag.AlignCenter, label)
+
+
+class PreviewPanel(QWidget):
+    """Prévia de trabalho: quadro da VOD, barra de tempo, áreas e Testar."""
+
+    region_changed = Signal(object)
+    match_changed = Signal(object)
+    choose_video = Signal()
+
+    def __init__(self, reader_factory: Callable, parent=None):
+        super().__init__(parent)
+        from .worker import Jobs
+        self._reader_factory = reader_factory
+        self._jobs = Jobs(self)
+        self._info: VideoInfo | None = None
+        self._region: Region | None = None
+        self._match: MatchArea | None = None
+        self._split = False
+        self._names: list[str] = []
+        self._tolerance = 80.0
+        self._ignored: list[str] = []
+        self._request = 0  # quadro pedido
+        self._test_request = 0
+        self._frame_ready = False
+
+        # sem vídeo
+        self.empty_label = QLabel(tr("preview.empty"))
+        self.empty_label.setObjectName("title")
+        self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.choose_button = QPushButton(tr("common.choose"))
+        self.choose_button.setProperty("primary", True)
+        self.choose_button.clicked.connect(self.choose_video)
+        empty = QWidget()
+        empty.setObjectName("drop")
+        box = QVBoxLayout(empty)
+        box.addStretch(1)
+        box.addWidget(self.empty_label)
+        box.addWidget(self.choose_button, 0, Qt.AlignmentFlag.AlignHCenter)
+        box.addStretch(1)
+
+        # com vídeo
+        self.video_label = plain()
+        self.change_button = QPushButton(tr("preview.change"))
+        self.change_button.clicked.connect(self.choose_video)
+        self.view = RegionView()
+        self.view.setMinimumSize(320, 180)
+        self.time = TimeSpin(0)
+        self.time.setAccessibleName(tr("region.time"))
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setAccessibleName(tr("region.time"))
+        self.adjust_label = QLabel(tr("preview.adjust"))
+        self.killfeed_option = QPushButton(tr("preview.killfeed"))
+        self.clock_option = QPushButton(tr("preview.clock"))
+        self._options = QButtonGroup(self)
+        for option in (self.killfeed_option, self.clock_option):
+            option.setCheckable(True)
+            option.setProperty("segment", True)
+            option.setAutoDefault(False)
+            self._options.addButton(option)
+        self.killfeed_option.setChecked(True)
+        self.match_kind = QComboBox()
+        self.match_kind.addItem(tr("match.clock"), CLOCK)
+        self.match_kind.addItem(tr("match.code"), CODE)
+        self.match_kind.setToolTip(tr("match.code_hint"))
+        self.test_button = QPushButton(tr("region.test"))
+        self.test_button.setAutoDefault(False)
+        self.test_button.setEnabled(False)
+        self.status = plain()
+        self.status.setWordWrap(True)
+        self.lines = QListWidget()
+        self.lines.setAccessibleName(tr("region.lines"))
+        self.lines.setMaximumHeight(96)
+
+        head = QHBoxLayout()
+        head.addWidget(self.video_label, 1)
+        head.addWidget(self.change_button)
+        bar = QHBoxLayout()
+        bar.addWidget(self.slider, 1)
+        bar.addWidget(self.time)
+        adjust = QHBoxLayout()
+        adjust.setSpacing(6)
+        adjust.addWidget(self.adjust_label)
+        adjust.addWidget(self.killfeed_option)
+        adjust.addWidget(self.clock_option)
+        adjust.addWidget(self.match_kind)
+        adjust.addSpacing(6)
+        adjust.addWidget(self.test_button)
+        adjust.addWidget(self.status, 1)
+        work = QWidget()
+        page = QVBoxLayout(work)
+        page.setContentsMargins(0, 0, 0, 0)
+        page.addLayout(head)
+        page.addWidget(self.view, 1)
+        page.addLayout(bar)
+        page.addLayout(adjust)
+        page.addWidget(self.lines)
+
+        self._pages = QStackedWidget()
+        self._pages.addWidget(empty)
+        self._pages.addWidget(work)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self._pages)
+
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(200)
+        self._timer.timeout.connect(self._load)
+        self.slider.valueChanged.connect(self.time.setValue)
+        self.time.valueChanged.connect(self._time_changed)
+        self.view.changed.connect(self._dragged)
+        self._options.buttonClicked.connect(lambda _: self._mode_changed())
+        self.match_kind.currentIndexChanged.connect(self._kind_changed)
+        self.test_button.clicked.connect(self._test)
+        self._refresh()
+
+    # --- entrada ---
+
+    def set_video(self, info: VideoInfo | None, time: float | None = None) -> None:
+        self._info = info
+        self._request += 1
+        self._test_request += 1
+        self._frame_ready = False
+        self._timer.stop()
+        self.test_button.setEnabled(False)
+        self._clear()
+        if info is None:
+            self.view.clear_image()
+            self._pages.setCurrentIndex(0)
+            return
+        self._pages.setCurrentIndex(1)
+        self.view.clear_image()
+        self.video_label.setText(f"{info.path.name} · {info.width}×{info.height} · "
+                                 f"{info.fps:g} fps · {clock(info.duration)}")
+        last = max(0.0, info.duration - 0.5)
+        for w in (self.time, self.slider):
+            w.blockSignals(True)
+        self.time.setMaximum(last)
+        self.slider.setRange(0, int(last))
+        self.time.setValue(min(last, info.duration / 2 if time is None else time))
+        self.slider.setValue(int(self.time.value()))
+        for w in (self.time, self.slider):
+            w.blockSignals(False)
+        self._load()
+
+    def set_areas(self, region: Region | None, match: MatchArea | None, split: bool) -> None:
+        if (region, match, split) != (self._region, self._match, self._split):
+            self._forget_test()
+        self._region, self._match, self._split = region, match, split
+        if not split:
+            self.killfeed_option.setChecked(True)
+        if match is not None:
+            self.match_kind.blockSignals(True)
+            self.match_kind.setCurrentIndex(self.match_kind.findData(match.kind))
+            self.match_kind.blockSignals(False)
+        self._refresh()
+
+    def set_reading(self, names: list[str], tolerance: float, ignored: list[str]) -> None:
+        self._names, self._tolerance, self._ignored = list(names), tolerance, list(ignored)
+
+    def current_time(self) -> float:
+        return self.time.value()
+
+    def abandon(self) -> None:
+        """Para o carregamento e descarta resultados pendentes (ao fechar a janela)."""
+        self._timer.stop()
+        self._jobs.abandon()
+
+    # --- estado ---
+
+    def _clock_mode(self) -> bool:
+        return self._split and self.clock_option.isChecked()
+
+    def _kind(self) -> str:
+        return self.match_kind.currentData()
+
+    def _refresh(self) -> None:
+        for w in (self.adjust_label, self.killfeed_option, self.clock_option):
+            w.setVisible(self._split)
+        on_clock = self._clock_mode()
+        self.match_kind.setVisible(on_clock)
+        self.lines.setVisible(not on_clock)
+        killfeed = (self._region or SUGGESTION, style.ACCENT, tr("preview.killfeed"),
+                    self._region is None)
+        match_region = self._match.region if self._match else None
+        clock_area = (match_region or MATCH_SUGGESTION, style.GOOD, tr("preview.clock"),
+                      match_region is None)
+        active, other = (clock_area, killfeed) if on_clock else (killfeed, clock_area)
+        self.view.set_region(active[0])
+        self.view.set_active_style(active[1], active[2])
+        if self._split:
+            self.view.set_passive(other[0], other[1], other[2])
+        else:
+            self.view.set_passive(None)
+        self.view.set_dashed(active[3], self._split and other[3])
+
+    def _mode_changed(self) -> None:
+        self._forget_test()
+        self._refresh()
+
+    def _dragged(self) -> None:
+        region = self.view.region()
+        self._forget_test()
+        if region is None:
+            return
+        if self._clock_mode():
+            self._match = MatchArea(self._kind(), region)
+            self._refresh()
+            self.match_changed.emit(self._match)
+        else:
+            self._region = region
+            self._refresh()
+            self.region_changed.emit(region)
+
+    def _kind_changed(self) -> None:
+        self._forget_test()
+        if self._match is not None:
+            self._match = MatchArea(self._kind(), self._match.region)
+            self.match_changed.emit(self._match)
+
+    # --- quadro ---
+
+    def _time_changed(self, value: float) -> None:
+        self.slider.blockSignals(True)
+        self.slider.setValue(int(value))
+        self.slider.blockSignals(False)
+        # até o quadro novo chegar, o da tela não vale para o teste
+        self._request += 1
+        self._test_request += 1
+        self._frame_ready = False
+        self.test_button.setEnabled(False)
+        self._timer.start()
+
+    def _load(self) -> None:
+        if self._info is None:
+            return
+        self._request += 1
+        self._test_request += 1
+        self._frame_ready = False
+        request, time, info = self._request, self.time.value(), self._info
+        self.test_button.setEnabled(False)
+        self._clear()
+        self.status.setText(tr("region.loading"))
+
+        def loaded(image) -> None:
+            if request == self._request:
+                self.view.set_image(image)
+                self._frame_ready = True
+                self.status.clear()
+                self.test_button.setEnabled(True)
+
+        def failed(n) -> None:
+            if request == self._request:
+                self.status.setText(notice(n))
+
+        self._jobs.start(lambda progress, cancelled: grab_frame(info, time), loaded, failed)
+
+    def _forget_test(self) -> None:
+        self._test_request += 1  # um teste em andamento era da área antiga
+        self._clear()
+        self.test_button.setEnabled(self._frame_ready)
+        if self._info is not None and not self._frame_ready:
+            self.status.setText(tr("region.loading"))
+
+    def _clear(self) -> None:
+        self.lines.clear()
+        self.status.clear()
+        self.status.setToolTip("")
+
+    # --- testar ---
+
+    def _test(self) -> None:
+        if not self._frame_ready or self.view.region() is None:
+            return
+        self._test_request += 1
+        request = self._test_request
+        self._clear()
+        image = cut_out(self.view.image(), self.view.region(), self._info)
+        self.test_button.setEnabled(False)
+        self.status.setText(tr("region.reading"))
+        make, on_clock, kind = self._reader_factory, self._clock_mode(), self._kind()
+
+        def read(boxes) -> None:
+            if request != self._test_request:
+                return
+            self.test_button.setEnabled(True)
+            self.status.setToolTip(" | ".join(b.text for b in boxes))
+            if on_clock:
+                mark = read_mark(boxes, kind)
+                missing = "region.no_clock" if kind == CLOCK else "region.no_code"
+                self.status.setText(tr(missing) if mark is None else mark_text(mark))
+                return
+            kinds = {"kill": tr("region.kill"), "death": tr("region.death"),
+                     "objective": tr("region.objective"), "other": tr("region.other")}
+            for line in group_lines(boxes):
+                found = classify(line, self._names, self._tolerance, self._ignored)
+                item = QListWidgetItem(f"{line.killer} → {line.target}: {kinds[found]}")
+                if found == "kill":
+                    item.setForeground(QColor(style.GOOD))
+                self.lines.addItem(item)
+            self.status.setText("" if self.lines.count() else tr("region.nothing"))
+
+        def failed(n) -> None:
+            if request == self._test_request:
+                self.test_button.setEnabled(True)
+                self.status.setText(notice(n))
+
+        self._jobs.start(lambda progress, cancelled: make().read(image), read, failed)
+
+
+def mark_text(mark) -> str:
+    if isinstance(mark, str):
+        return tr("match.read", value=mark)
+    hours, rest = divmod(mark, 3600)
+    value = f"{hours}:{rest // 60:02}:{rest % 60:02}" if hours else f"{rest // 60}:{rest % 60:02}"
+    return tr("match.read", value=value)

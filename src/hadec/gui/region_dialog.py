@@ -12,12 +12,10 @@ from ..i18n import notice, tr
 from ..matches import CLOCK, CODE, MatchArea, read_mark
 from ..models import Region, VideoInfo
 from . import style
-from .preview import RegionView
+from .preview import MATCH_SUGGESTION, SUGGESTION, RegionView, mark_text
 from .widgets import TimeSpin, fit, plain, to_pixmap
 from .worker import Jobs
 
-SUGGESTION = Region(0, 0.17, 0.25, 0.25)
-MATCH_SUGGESTION = Region(0.46, 0.005, 0.08, 0.04)  # relógio no topo, ao centro
 
 
 class RegionDialog(QDialog):
@@ -220,7 +218,7 @@ class RegionDialog(QDialog):
             if self._for_match:
                 mark = read_mark(boxes, self.kind())
                 missing = "region.no_clock" if self.kind() == CLOCK else "region.no_code"
-                self.status.setText(tr(missing) if mark is None else _mark_text(mark))
+                self.status.setText(tr(missing) if mark is None else mark_text(mark))
                 return
             kinds = {"kill": tr("region.kill"), "death": tr("region.death"),
                      "objective": tr("region.objective"), "other": tr("region.other")}
@@ -239,10 +237,3 @@ class RegionDialog(QDialog):
 
         self._jobs.start(lambda progress, cancelled: make().read(image), read, failed)
 
-
-def _mark_text(mark) -> str:
-    if isinstance(mark, str):
-        return tr("match.read", value=mark)
-    hours, rest = divmod(mark, 3600)
-    clock = f"{hours}:{rest // 60:02}:{rest % 60:02}" if hours else f"{rest // 60}:{rest % 60:02}"
-    return tr("match.read", value=clock)

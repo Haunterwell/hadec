@@ -85,6 +85,9 @@ QPushButton[primary="true"] {{ background: {ACCENT}; color: {ON_ACCENT}; border-
     font-weight: 600; }}
 QPushButton[primary="true"]:hover {{ background: {ACCENT_HOVER}; }}
 QPushButton[primary="true"]:focus {{ border: 2px solid {TEXT}; }}
+QPushButton[segment="true"] {{ padding: 5px 12px; border-color: {LINE}; }}
+QPushButton[segment="true"]:checked {{ background: {ACCENT_SOFT}; color: {ACCENT_HOVER};
+    border-color: {ACCENT}; }}
 QPushButton[primary="true"]:disabled {{ background: {PANEL}; color: {DISABLED};
     border-color: {LINE}; }}
 
