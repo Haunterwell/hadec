@@ -4,6 +4,12 @@
 
 As imagens usam um vídeo e nomes inventados.
 
+## Novidades da versão 0.2.0
+
+- **Prévia na tela principal:** a VOD aparece na própria janela. Você arrasta a área do killfeed sobre o quadro, testa a leitura e pode usar a área sugerida. Veja o [passo 3](#3-marque-a-área-do-killfeed).
+- **Separar por partida:** o HADEC lê o relógio da partida e grava os clipes de cada partida numa pasta própria, com a partida inteira se quiser. Veja [Separar por partida](#separar-por-partida-opcional).
+- **Campeonato:** procura as kills de vários jogadores numa análise só, junta as kills do mesmo jogador feitas em até 30 segundos e grava uma pasta por jogador. Veja [Campeonato](#campeonato-opcional).
+
 ## 1. Tenha a VOD no PC
 
 O HADEC trabalha com um arquivo **MP4** já baixado. Use vídeos seus ou que você tenha permissão para usar.
@@ -127,6 +133,10 @@ Em **Configurações → Configurações… → Análise**, mude **Leitura do te
 | Problema | O que fazer |
 |---|---|
 | Nenhuma kill encontrada | Confira o nickname e a área com **Testar**. O resultado mostra os nomes mais lidos. |
+| "Não achei o relógio; os clipes ficaram direto na pasta" | Em **Ajustar → Relógio**, confira a área com **Testar**. Se a sobreposição da live cobre o relógio, use **Código da partida**. |
+| Campeonato: um jogador ficou sem kills | Pare a prévia num momento em que ele mata e clique em **Testar**. Coloque o nome como foi lido depois de vírgula, na linha dele. |
+| Campeonato: a kill foi para o jogador errado | Nomes muito parecidos se confundem. Aumente um pouco a **Tolerância** ou acrescente as outras formas do nome certo. |
+| Campeonato: esqueci um jogador | Acrescente o nome na lista e analise de novo. A análise anterior continua salva. |
 | Uma estrutura contou como kill | Acrescente o texto, como aparece no killfeed, em **Objetivos ignorados**. |
 | O killfeed muda de lugar durante a VOD | Analise por trechos e marque a área em cada um. |
 | "O vídeo terminou antes do esperado" | O arquivo pode estar incompleto: baixe de novo. |

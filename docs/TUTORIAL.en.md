@@ -4,6 +4,12 @@
 
 The pictures use an invented video and invented names.
 
+## What's new in version 0.2.0
+
+- **Preview on the main screen:** the VOD shows in the window itself. You drag the kill feed area over the frame, test the reading and can use the suggested area. See [step 3](#3-mark-the-kill-feed-area).
+- **Split by match:** HADEC reads the match clock and saves each match's clips in its own folder, with the whole match if you want. See [Split by match](#split-by-match-optional).
+- **Championship:** finds the kills of several players in a single analysis, joins kills by the same player made up to 30 seconds apart and saves one folder per player. See [Championship](#championship-optional).
+
 ## 1. Have the VOD on your PC
 
 HADEC works with an **MP4** file you already downloaded. Use your own videos or videos you have permission to use.
@@ -127,6 +133,10 @@ In **Settings → Settings… → Analysis**, change **Text reading (OCR)** to *
 | Problem | What to do |
 |---|---|
 | No kills found | Check the nickname and the area with **Test**. The result shows the most read names. |
+| "No clock found; the clips were saved straight in the folder" | In **Adjust → Clock**, check the area with **Test**. If the stream overlay covers the clock, use **Match code**. |
+| Championship: a player got no kills | Stop the preview at a moment when they get a kill and click **Test**. Add the name as it was read after a comma, on their line. |
+| Championship: the kill went to the wrong player | Very similar names get mixed up. Raise **Tolerance** a little or add the other spellings of the right name. |
+| Championship: I forgot a player | Add the name to the list and analyze again. The previous analysis stays saved. |
 | A structure counted as a kill | Add the text, as shown in the kill feed, to **Ignored objectives**. |
 | Your game is not in Portuguese | Add the objective names in your language to **Ignored objectives**. |
 | The kill feed moves during the VOD | Analyze it in parts and mark the area in each one. |
