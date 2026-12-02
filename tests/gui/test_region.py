@@ -10,6 +10,7 @@ from PySide6.QtCore import QPoint, Qt
 
 from hadec.feed import DEFAULT_IGNORED, FeedLine, classify
 from hadec.gui.region_dialog import RegionDialog, RegionView
+from hadec.matches import CODE, MatchArea
 from hadec.media import probe
 from hadec.models import Region, TextBox
 
@@ -193,3 +194,64 @@ def test_close_while_loading(qtbot, dialog):
     d.time.setValue(10)
     d.reject()
     assert not d.isVisible()
+
+
+class TextReader:
+    def __init__(self, text):
+        self.text = text
+
+    def read(self, image):
+        return [TextBox(self.text, 0, 0, 50, 10, 1.0)] if self.text else []
+
+
+@pytest.fixture
+def match_dialog(qtbot, sample_video):
+    info = probe(sample_video())
+    made = []
+
+    def make(reader, match=None):
+        d = RegionDialog(info, None, [], 80, [], lambda: reader, match=match, for_match=True)
+        qtbot.addWidget(d)
+        d.show()
+        made.append(d)
+        qtbot.waitUntil(lambda: d.view.has_image(), timeout=10000)
+        return d
+
+    yield make
+    for d in made:
+        d.reject()
+
+
+def test_match_dialog_recommends_the_clock(qtbot, match_dialog):
+    d = match_dialog(TextReader("15:17"))
+    assert d.clock_option.isChecked() and not d.code_option.isChecked()
+    assert "recomendado" in d.clock_option.text().casefold()
+    assert not d.lines.isVisible()
+
+
+def test_match_dialog_reads_the_clock(qtbot, match_dialog):
+    d = match_dialog(TextReader("I5:l7"))
+    d.test_button.click()
+    qtbot.waitUntil(lambda: "15:17" in d.status.text(), timeout=5000)
+
+
+def test_match_dialog_reads_the_code(qtbot, match_dialog):
+    d = match_dialog(TextReader("PARTIDA: 1977254"))
+    d.code_option.setChecked(True)
+    d.test_button.click()
+    qtbot.waitUntil(lambda: "1977254" in d.status.text(), timeout=5000)
+
+
+def test_match_dialog_says_when_nothing_was_read(qtbot, match_dialog):
+    d = match_dialog(TextReader("ALMAS"))
+    d.test_button.click()
+    qtbot.waitUntil(lambda: "não li um relógio" in d.status.text().casefold(), timeout=5000)
+
+
+def test_match_dialog_returns_kind_and_area(qtbot, match_dialog):
+    area = MatchArea(CODE, Region(0.8, 0.9, 0.2, 0.1))
+    d = match_dialog(TextReader(""), area)
+    assert d.code_option.isChecked()
+    assert d.selected_match() is None
+    d.accept()
+    assert d.selected_match() == area

@@ -76,6 +76,22 @@ _BOTH = {
     "region.death": ("morte do jogador", "player's death"),
     "region.objective": ("objetivo ignorado", "ignored objective"),
     "region.other": ("outra linha", "other line"),
+    "match.title": ("Marcar relógio da partida", "Mark the match clock"),
+    "match.hint": ("Arraste um retângulo sobre o relógio da partida (ou sobre o código). Escolha um "
+                   "instante de jogo e clique em Testar.",
+                   "Drag a rectangle over the match clock (or the match code). Pick a moment of "
+                   "play and click Test."),
+    "match.clock": ("Relógio (recomendado)", "Clock (recommended)"),
+    "match.clock_hint": ("Fica sempre no mesmo lugar e não é coberto pela live.",
+                         "Always in the same place and not covered by the stream overlay."),
+    "match.code": ("Código da partida", "Match code"),
+    "match.code_hint": ("Use só se o relógio não aparecer. Costuma ser pequeno e pode ficar coberto "
+                        "pela sobreposição da live.",
+                        "Use only if the clock is not shown. It is usually small and may be covered "
+                        "by the stream overlay."),
+    "match.read": ("Lido: {value}", "Read: {value}"),
+    "region.no_clock": ("Não li um relógio aqui.", "No clock read here."),
+    "region.no_code": ("Não li um código aqui.", "No code read here."),
     # tela principal
     "common.choose": ("Escolher…", "Choose…"),
     "common.yes": ("Sim", "Yes"),

@@ -4,17 +4,20 @@ import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget,
-                               QListWidgetItem, QPushButton, QSlider, QVBoxLayout, QWidget)
+                               QListWidgetItem, QPushButton, QRadioButton, QSlider, QVBoxLayout,
+                               QWidget)
 
 from ..feed import classify, group_lines
 from ..frames import cut_out, grab_frame
 from ..i18n import notice, tr
+from ..matches import CLOCK, CODE, MatchArea, read_mark
 from ..models import Region, VideoInfo
 from . import style
 from .widgets import TimeSpin, fit, plain, to_pixmap
 from .worker import Jobs
 
 SUGGESTION = Region(0, 0.17, 0.25, 0.25)
+MATCH_SUGGESTION = Region(0.46, 0.005, 0.08, 0.04)  # relógio no topo, ao centro
 MINIMUM = 0.02
 
 
@@ -108,8 +111,11 @@ class RegionView(QWidget):
 
 class RegionDialog(QDialog):
     def __init__(self, info: VideoInfo, region: Region | None, names: list[str], tolerance: float,
-                 ignored: list[str], reader_factory, time: float | None = None, parent=None):
+                 ignored: list[str], reader_factory, time: float | None = None, parent=None,
+                 match: MatchArea | None = None, for_match: bool = False):
         super().__init__(parent)
+        self._for_match = for_match
+        self._selected_match: MatchArea | None = None
         self._info, self._names, self._tolerance = info, names, tolerance
         self._ignored, self._reader_factory = ignored, reader_factory
         self._jobs = Jobs(self)
@@ -119,10 +125,17 @@ class RegionDialog(QDialog):
         self._frame_ready = False
         last = max(0.0, info.duration - 0.5)
 
-        self.setWindowTitle(tr("region.title"))
+        title = tr("match.title" if for_match else "region.title")
+        self.setWindowTitle(title)
         self.view = RegionView()
-        self.view.set_region(region or SUGGESTION)
-        self.view.setAccessibleName(tr("region.title"))
+        if for_match:
+            self.view.set_region(match.region if match else MATCH_SUGGESTION)
+        else:
+            self.view.set_region(region or SUGGESTION)
+        self.view.setAccessibleName(title)
+        self.clock_option = QRadioButton(tr("match.clock"))
+        self.code_option = QRadioButton(tr("match.code"))
+        (self.code_option if match and match.kind == CODE else self.clock_option).setChecked(True)
         self.time = TimeSpin(last)
         self.time.setAccessibleName(tr("region.time"))
         self.slider = QSlider(Qt.Orientation.Horizontal)
@@ -148,13 +161,22 @@ class RegionDialog(QDialog):
         self.test_button.setAutoDefault(False)
         buttons.addButton(tr("common.cancel"), QDialogButtonBox.ButtonRole.RejectRole)
 
-        hint = QLabel(tr("region.hint"))
+        hint = QLabel(tr("match.hint" if for_match else "region.hint"))
         hint.setWordWrap(True)
         row = QHBoxLayout()
         row.addWidget(QLabel(tr("region.time")))
         row.addWidget(self.slider, 1)
         row.addWidget(self.time)
         left = QVBoxLayout()
+        if for_match:
+            for option, text in ((self.clock_option, "match.clock_hint"),
+                                 (self.code_option, "match.code_hint")):
+                explain = plain()
+                explain.setText(tr(text))
+                explain.setWordWrap(True)
+                left.addWidget(option)
+                left.addWidget(explain)
+            self.clock_option.toggled.connect(self._area_changed)
         left.addWidget(hint)
         left.addWidget(self.view, 1)
         left.addLayout(row)
@@ -163,8 +185,13 @@ class RegionDialog(QDialog):
         right.addWidget(self.crop)
         right.addWidget(QLabel(tr("region.read")))
         right.addWidget(self.texts)
-        right.addWidget(QLabel(tr("region.lines")))
+        lines_label = QLabel(tr("region.lines"))
+        right.addWidget(lines_label)
         right.addWidget(self.lines, 1)
+        if for_match:
+            lines_label.hide()
+            self.lines.hide()
+            right.addStretch(1)
         right.addWidget(self.status)
         both = QHBoxLayout()
         both.addLayout(left, 3)
@@ -192,11 +219,19 @@ class RegionDialog(QDialog):
     def selected(self) -> Region | None:
         return self._selected
 
+    def selected_match(self) -> MatchArea | None:
+        return self._selected_match
+
+    def kind(self) -> str:
+        return CLOCK if self.clock_option.isChecked() else CODE
+
     def current_time(self) -> float:
         return self.time.value()
 
     def accept(self) -> None:
         self._selected = self.view.region()
+        if self._for_match:
+            self._selected_match = MatchArea(self.kind(), self._selected)
         super().accept()
 
     def done(self, code: int) -> None:
@@ -271,6 +306,11 @@ class RegionDialog(QDialog):
                 return
             self.test_button.setEnabled(True)
             self.texts.setText(" | ".join(b.text for b in boxes))
+            if self._for_match:
+                mark = read_mark(boxes, self.kind())
+                missing = "region.no_clock" if self.kind() == CLOCK else "region.no_code"
+                self.status.setText(tr(missing) if mark is None else _mark_text(mark))
+                return
             kinds = {"kill": tr("region.kill"), "death": tr("region.death"),
                      "objective": tr("region.objective"), "other": tr("region.other")}
             for line in group_lines(boxes):
@@ -287,3 +327,11 @@ class RegionDialog(QDialog):
                 self.status.setText(notice(n))
 
         self._jobs.start(lambda progress, cancelled: make().read(image), read, failed)
+
+
+def _mark_text(mark) -> str:
+    if isinstance(mark, str):
+        return tr("match.read", value=mark)
+    hours, rest = divmod(mark, 3600)
+    clock = f"{hours}:{rest // 60:02}:{rest % 60:02}" if hours else f"{rest // 60}:{rest % 60:02}"
+    return tr("match.read", value=clock)
