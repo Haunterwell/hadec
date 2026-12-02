@@ -2,9 +2,9 @@
 
 import cv2
 import numpy as np
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage, QPixmap, QValidator
-from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QLabel, QWidget
+from PySide6.QtCore import QPoint, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QValidator
+from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QWidget
 
 from ..cuts import MAX_SECONDS
 from ..i18n import tr
@@ -140,3 +140,44 @@ def to_pixmap(image: np.ndarray) -> QPixmap:
     h, w = rgb.shape[:2]
     # copy(): o QImage não guarda a memória do numpy
     return QPixmap.fromImage(QImage(rgb.data, w, h, 3 * w, QImage.Format.Format_RGB888).copy())
+
+
+class Switch(QCheckBox):
+    """Chave de ligar/desligar: um QCheckBox desenhado como pílula."""
+
+    _W, _H, _GAP = 30, 16, 8
+
+    def sizeHint(self) -> QSize:
+        text = self.fontMetrics().horizontalAdvance(self.text())
+        return QSize(self._W + self._GAP + text + 4, max(self._H, self.fontMetrics().height()) + 8)
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+    def hitButton(self, pos: QPoint) -> bool:
+        return self.rect().contains(pos)
+
+    def paintEvent(self, event) -> None:
+        from . import style
+
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if not self.isEnabled():
+            p.setOpacity(0.5)
+        top = (self.height() - self._H) / 2
+        pill = QRectF(1, top, self._W, self._H)
+        on = self.isChecked()
+        if self.hasFocus():
+            p.setPen(QPen(QColor(style.ACCENT), 1.5))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(pill.adjusted(-1, -1, 1, 1), self._H / 2 + 1, self._H / 2 + 1)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(style.ACCENT if on else style.LINE))
+        p.drawRoundedRect(pill, self._H / 2, self._H / 2)
+        knob = self._H - 6
+        x = pill.right() - 3 - knob if on else pill.left() + 3
+        p.setBrush(QColor(style.ON_ACCENT if on else style.MUTED))
+        p.drawEllipse(QRectF(x, top + 3, knob, knob))
+        p.setPen(self.palette().color(self.foregroundRole()))
+        text = QRectF(self._W + self._GAP, 0, self.width() - self._W - self._GAP, self.height())
+        p.drawText(text, int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), self.text())

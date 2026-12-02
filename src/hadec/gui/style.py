@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PySide6.QtGui import QColor, QIcon, QPalette
+from PySide6.QtGui import QColor, QFontDatabase, QIcon, QPalette
 from PySide6.QtWidgets import QApplication
 
 DEEP = "#0d1012"
@@ -39,13 +39,18 @@ QLabel[muted="true"] {{ color: {MUTED}; }}
 QLabel#problems {{ color: {WARN}; }}
 QLabel#question {{ font-size: 13pt; }}
 
-QGroupBox {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 8px;
+QGroupBox {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 12px;
              margin-top: 22px; padding: 4px; }}
+QFrame#card {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 12px; }}
+QFrame#card QLabel {{ background: transparent; }}
+QLabel[section="true"] {{ color: {MUTED}; font-size: 8.5pt; font-weight: 600; }}
+QLabel#title {{ font-size: 15pt; font-weight: 700; }}
+
 QGroupBox::title {{ subcontrol-origin: margin; left: 2px; top: 2px; color: {MUTED};
                     font-weight: 600; }}
 
 QLineEdit, QPlainTextEdit, QDoubleSpinBox, QComboBox, QListWidget, QTableWidget {{
-    background: {FIELD}; color: {TEXT}; border: 1px solid {BORDER}; border-radius: 5px;
+    background: {FIELD}; color: {TEXT}; border: 1px solid {BORDER}; border-radius: 8px;
     selection-background-color: {ACCENT}; selection-color: {ON_ACCENT}; }}
 QLineEdit, QDoubleSpinBox, QComboBox {{ padding: 5px 7px; min-height: 18px; }}
 QDoubleSpinBox {{ padding: 4px 22px 4px 7px; }}
@@ -70,7 +75,7 @@ QComboBox QAbstractItemView {{ background: {FIELD}; color: {TEXT}; border: 1px s
     selection-background-color: {SELECTED}; selection-color: {TEXT}; }}
 
 QPushButton {{ background: {FIELD}; color: {TEXT}; border: 1px solid {BORDER};
-    border-radius: 5px; padding: 6px 14px; min-height: 18px; }}
+    border-radius: 8px; padding: 6px 14px; min-height: 18px; }}
 QPushButton[small="true"] {{ padding: 6px 7px; }}
 QPushButton:hover {{ background: {SELECTED}; }}
 QPushButton:pressed {{ background: {DEEP}; }}
@@ -133,8 +138,15 @@ QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 """
 
 
+def font_family() -> str:
+    return "Segoe UI Variable" if QFontDatabase.hasFamily("Segoe UI Variable") else "Segoe UI"
+
+
 def apply(app: QApplication) -> None:
     app.setStyle("Fusion")
+    font = app.font()
+    font.setFamily(font_family())
+    app.setFont(font)
     p = QPalette()
     role = QPalette.ColorRole
     for r, color in ((role.Window, BACK), (role.WindowText, TEXT), (role.Base, FIELD),

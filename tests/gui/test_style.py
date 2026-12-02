@@ -92,3 +92,16 @@ def test_problems_are_not_shown_by_color_only(qtbot, tmp_path):
     w = MainWindow(Settings(language="pt"), tmp_path / "s.json", lambda: None)
     qtbot.addWidget(w)
     assert w.problems.text()
+
+
+def test_sheet_has_cards_and_rounder_fields():
+    assert "QFrame#card" in style.SHEET and "border-radius: 12px" in style.SHEET
+    assert "border-radius: 8px" in style.SHEET
+    assert 'QLabel[section="true"]' in style.SHEET
+
+
+def test_font_family_falls_back(monkeypatch):
+    monkeypatch.setattr(style.QFontDatabase, "hasFamily", staticmethod(lambda name: False))
+    assert style.font_family() == "Segoe UI"
+    monkeypatch.setattr(style.QFontDatabase, "hasFamily", staticmethod(lambda name: True))
+    assert style.font_family() == "Segoe UI Variable"

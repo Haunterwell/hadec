@@ -1,6 +1,8 @@
 import pytest
 
-from hadec.gui.widgets import TimeSpin, clock
+from PySide6.QtCore import QPoint, Qt
+
+from hadec.gui.widgets import Switch, TimeSpin, clock
 
 
 @pytest.mark.parametrize("seconds, text", [(0, "0:00:00"), (2580, "0:43:00"), (90000, "25:00:00"),
@@ -39,3 +41,30 @@ def test_wheel_does_not_give_focus(qtbot):
         w = make()
         qtbot.addWidget(w)
         assert w.focusPolicy() == Qt.FocusPolicy.StrongFocus
+
+
+def test_switch_toggles_on_click(qtbot):
+    s = Switch("Separar por partida")
+    qtbot.addWidget(s)
+    s.show()
+    qtbot.mouseClick(s, Qt.MouseButton.LeftButton, pos=s.rect().center())
+    assert s.isChecked()
+    assert s.sizeHint().width() >= 30 + 8
+
+
+def test_switch_click_on_the_pill_toggles(qtbot):
+    s = Switch("Juntar kills próximas")
+    qtbot.addWidget(s)
+    s.show()
+    qtbot.mouseClick(s, Qt.MouseButton.LeftButton, pos=QPoint(8, s.height() // 2))
+    assert s.isChecked() and s.text() == "Juntar kills próximas"
+
+
+def test_switch_paints_both_states(qtbot):
+    s = Switch("X")
+    qtbot.addWidget(s)
+    s.resize(s.sizeHint())
+    off = s.grab().toImage()
+    s.setChecked(True)
+    on = s.grab().toImage()
+    assert off != on
