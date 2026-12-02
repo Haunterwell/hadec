@@ -66,7 +66,10 @@ def test_fields_have_accessible_names(qtbot, tmp_path, sample_video):
     s.set_result(Result([Kill(5.0, "F", "X", True, 3, 99.0)], True, [], []))
     review = ReviewWindow(s, lambda items: None)
     region = RegionDialog(s.video, s.region, ["F"], 80, [], lambda: None)
-    windows = [MainWindow(settings, tmp_path / "s.json", lambda: None), SettingsDialog(settings),
+    main = MainWindow(settings, tmp_path / "s.json", lambda: None)
+    main.open_video(s.video.path)
+    main.split.setChecked(True)
+    windows = [main, MainWindow(settings, tmp_path / "e.json", lambda: None), SettingsDialog(settings),
                ExportDialog(s, s.items), review, region]
     missing = []
     for w in windows:

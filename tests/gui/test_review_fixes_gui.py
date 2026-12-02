@@ -323,6 +323,17 @@ def test_choosing_the_moved_video_keeps_kills(ready, tmp_path):
     assert len(w.session.items) == 2 and w.session.video.path == moved
 
 
+def test_missing_video_shows_empty_preview(ready, tmp_path):
+    w = ready()
+    saved = w.session.save()
+    w.session.video.path.rename(tmp_path / "longe.mp4")
+    asked = []
+    w.ask_video = lambda: asked.append(1)
+    w.open_analysis(saved)
+    assert asked and len(w.session.items) == 2
+    assert not w.preview.view.has_image() and w.preview.choose_button.isVisible()
+
+
 def test_opened_analysis_does_not_change_defaults(ready):
     w = ready()
     w.open_analysis(w.session.save())
@@ -395,7 +406,6 @@ def test_dialogs_are_released(ready, qtbot, monkeypatch):
     monkeypatch.setattr(Player, "load", lambda self, path, duration: None)
     for _ in range(3):
         w.review()
-        w.edit_region()
         w.open_settings()
         w.ask_cut()
     worker.finish_all()

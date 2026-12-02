@@ -8,8 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QLocale, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QFileDialog,
-                               QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
                                QLineEdit, QMainWindow, QProgressBar, QPushButton,
                                QScrollArea, QVBoxLayout, QWidget)
 
@@ -17,18 +16,18 @@ from .. import settings as store
 from ..analyze import Options, Result, analyze
 from ..i18n import notice, plural, summary_text, tr
 from ..media import MediaError, probe
-from ..matches import CLOCK, MatchArea
+from ..matches import MatchArea
 from ..models import Notice, Region, VideoInfo
 from ..session import Item, Session
 from ..settings import Profile, Settings
 from . import dialogs
 from .dialogs import TITLE
 from .language import apply_language
-from .region_dialog import RegionDialog
+from .preview import PreviewPanel
 from .result_dialog import ExportDialog, ResultDialog, no_kills_text
 from .review import ReviewWindow
 from .settings_dialog import SettingsDialog
-from .widgets import (CalmCombo, CalmSpin, TimeSpin, choose, clock, combo,
+from .widgets import (CalmCombo, CalmSpin, Switch, TimeSpin, card, choose, clock, combo,
                       fit, mode_options, plain, seconds_spin)
 from .worker import Jobs, Worker, finish_all
 
@@ -85,27 +84,81 @@ class MainWindow(QMainWindow):
             self.session.apply_profile(settings.last or last)
         self.setWindowTitle(TITLE)
         self.setAcceptDrops(True)
-        fit(self, 820, 800, centre=True)
+        fit(self, 1100, 720, centre=True)
         self.build()
 
     # --- montagem ---
 
     def build(self) -> None:
         """Monta a janela no idioma atual, a partir da sessão."""
+        if getattr(self, "preview", None) is not None:
+            self._test_time = self.preview.current_time() if self.preview.view.has_image() else None
+            self.preview.abandon()
         apply_language(self.session.settings.language)
         self.setLocale(QLocale())
         self._menus()
-        self.form = QWidget()
-        form = QVBoxLayout(self.form)
-        form.setContentsMargins(0, 0, 0, 0)
-        for group in (self._video_group(), self._player_group(), self._cut_group(),
-                      self._output_group()):
-            form.addWidget(group)
-        form.addStretch(1)
+        self._shown_video: object = ()  # nada mostrado ainda
+
+        self.preview = PreviewPanel(self.reader)
+        self.preview.region_changed.connect(self.set_region)
+        self.preview.match_changed.connect(self.set_match_area)
+        self.preview.choose_video.connect(lambda: self.choose_video())
+        self.start, self.end = TimeSpin(), TimeSpin()
+        self.start.setAccessibleName(tr("preview.span_from"))
+        self.end.setAccessibleName(tr("preview.span_to"))
+        span = QHBoxLayout()
+        span.setSpacing(10)
+        for text, spin in ((tr("preview.span_from"), self.start), (tr("preview.span_to"), self.end)):
+            one = QVBoxLayout()
+            one.setSpacing(4)
+            self._labelled(one, text, spin)
+            span.addLayout(one, 1)
+        self.start.valueChanged.connect(self._changed)
+        self.end.valueChanged.connect(self._changed)
+        video = card()
+        video.layout().addWidget(self.preview, 1)
+        left = QVBoxLayout()
+        left.setContentsMargins(0, 0, 0, 0)
+        left.addWidget(video, 1)
+        left.addLayout(span)
+
+        column = QWidget()
+        side = QVBoxLayout(column)
+        side.setContentsMargins(0, 0, 6, 0)
+        side.setSpacing(10)
+        for block in (self._player_card(), self._cut_card(), self._output_card()):
+            side.addWidget(block)
+        side.addStretch(1)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setWidget(self.form)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(column)
+        scroll.setMinimumWidth(300)
+        scroll.setMaximumWidth(380)
+
+        self.form = QWidget()
+        both = QHBoxLayout(self.form)
+        both.setContentsMargins(0, 0, 0, 0)
+        both.setSpacing(12)
+        both.addLayout(left, 1)
+        both.addWidget(scroll)
+
+        name = QLabel("HADEC")
+        name.setObjectName("title")
+        self.profile = CalmCombo()
+        self.profile.setAccessibleName(tr("main.profile"))
+        self.profile.setMinimumWidth(160)
+        self.profile.currentIndexChanged.connect(self._profile_chosen)
+        self.settings_button = self._button("⚙ " + tr("menu.settings"), self.open_settings)
+        self.settings_button.setAccessibleName(tr("menu.settings"))
+        head = QHBoxLayout()
+        head.addWidget(name)
+        head.addStretch(1)
+        head.addWidget(QLabel(tr("main.profile") + ":"))
+        head.addWidget(self.profile)
+        head.addSpacing(6)
+        head.addWidget(self.settings_button)
 
         self.problems = plain()
         self.problems.setObjectName("problems")
@@ -118,8 +171,10 @@ class MainWindow(QMainWindow):
         self.progress.setRange(0, 1000)
         self.progress.setAccessibleName(tr("main.progress"))
         self.eta = QLabel()
+        self.save_profile_button = self._button(tr("main.save_profile"), self.save_profile)
         self.analyze_button = QPushButton(tr("main.analyze"))
         self.analyze_button.setProperty("primary", True)
+        self.analyze_button.setMinimumWidth(120)
         self.analyze_button.clicked.connect(self.start_analysis)
         self.cancel_button = QPushButton(tr("common.cancel"))
         self.cancel_button.clicked.connect(self.cancel)
@@ -132,10 +187,14 @@ class MainWindow(QMainWindow):
         bottom.addWidget(self.eta)
         bottom.addWidget(self.problems, 1)
         bottom.addWidget(self.cancel_button)
+        bottom.addWidget(self.save_profile_button)
         bottom.addWidget(self.analyze_button)
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.addWidget(scroll, 1)
+        layout.setContentsMargins(14, 10, 14, 12)
+        layout.setSpacing(10)
+        layout.addLayout(head)
+        layout.addWidget(self.form, 1)
         layout.addLayout(result)
         layout.addLayout(bottom)
         self.setCentralWidget(page)
@@ -165,121 +224,71 @@ class MainWindow(QMainWindow):
         button.clicked.connect(action)
         return button
 
-    def _path_row(self, name: str, action: Callable) -> tuple[QLineEdit, QHBoxLayout]:
-        field = QLineEdit()
-        field.setReadOnly(True)
-        field.setAccessibleName(name)
-        row = QHBoxLayout()
-        row.addWidget(field, 1)
-        row.addWidget(self._button(tr("common.choose"), action))
-        return field, row
+    def _labelled(self, layout: QVBoxLayout, text: str, field: QWidget) -> None:
+        label = QLabel(text)
+        label.setBuddy(field)
+        field.setAccessibleName(text)
+        layout.addWidget(label)
+        layout.addWidget(field)
 
-    def _video_group(self) -> QGroupBox:
-        group = QGroupBox(tr("main.video"))
-        self.video, row = self._path_row(tr("main.video"), self.choose_video)
-        self.video.setPlaceholderText(tr("main.drop_here"))
-        self.video_info = QLabel()
-        self.video_info.setProperty("muted", True)
-        self.start, self.end = TimeSpin(), TimeSpin()
-        self.start.setAccessibleName(tr("main.start"))
-        self.end.setAccessibleName(tr("main.end"))
-        span = QHBoxLayout()
-        span.addWidget(QLabel(tr("main.start")))
-        span.addWidget(self.start)
-        span.addWidget(QLabel(tr("main.end")))
-        span.addWidget(self.end)
-        span.addStretch(1)
-        span.addWidget(self.video_info)
-        layout = QVBoxLayout(group)
-        layout.addLayout(row)
-        layout.addLayout(span)
-        self.start.valueChanged.connect(self._changed)
-        self.end.valueChanged.connect(self._changed)
-        return group
-
-    def _player_group(self) -> QGroupBox:
-        group = QGroupBox(tr("main.player"))
-        self.profile = CalmCombo()
-        self.profile.setAccessibleName(tr("main.profile"))
-        self.profile.currentIndexChanged.connect(self._profile_chosen)
-        profile = QHBoxLayout()
-        profile.addWidget(self.profile, 1)
-        profile.addWidget(self._button(tr("main.save_profile"), self.save_profile))
+    def _player_card(self) -> QFrame:
+        block = card(tr("main.player"))
+        layout = block.layout()
         self.nickname, self.aliases = QLineEdit(), QLineEdit()
         self.aliases.setPlaceholderText(tr("main.aliases_hint"))
         self.tolerance = CalmSpin()
         self.tolerance.setRange(50, 100)
         self.tolerance.setDecimals(0)
-        self.tolerance.setAccessibleName(tr("main.tolerance"))
         self.tolerance.setToolTip(tr("main.tolerance_hint"))
-        self.region_label = QLabel()
-        self.region_button = self._button(tr("main.region_button"), self.edit_region)
-        region = QHBoxLayout()
-        region.addWidget(self.region_label, 1)
-        region.addWidget(self.region_button)
-        form = QFormLayout(group)
-        form.addRow(tr("main.profile"), profile)
-        form.addRow(tr("main.nickname"), self.nickname)
-        form.addRow(tr("main.aliases"), self.aliases)
-        tolerance = QHBoxLayout()
-        tolerance.addWidget(self.tolerance)
-        tolerance.addStretch(1)
-        form.addRow(tr("main.tolerance"), tolerance)
-        form.addRow(tr("main.region"), region)
+        self.tolerance.setMaximumWidth(90)
+        self._labelled(layout, tr("main.nickname"), self.nickname)
+        self._labelled(layout, tr("main.aliases"), self.aliases)
+        self._labelled(layout, tr("main.tolerance"), self.tolerance)
         self.nickname.textChanged.connect(self._changed)
         self.aliases.textChanged.connect(self._changed)
         self.tolerance.valueChanged.connect(self._changed)
-        return group
+        return block
 
-    def _cut_group(self) -> QGroupBox:
-        group = QGroupBox(tr("main.cuts"))
+    def _cut_card(self) -> QFrame:
+        block = card(tr("main.cuts"))
+        layout = block.layout()
         self.before, self.after = seconds_spin(), seconds_spin()
-        self.before.setAccessibleName(tr("main.before"))
-        self.after.setAccessibleName(tr("main.after"))
-        self.merge = QCheckBox(tr("main.merge"))
+        seconds = QHBoxLayout()
+        for text, spin in ((tr("main.before"), self.before), (tr("main.after"), self.after)):
+            one = QVBoxLayout()
+            self._labelled(one, text, spin)
+            seconds.addLayout(one, 1)
+        layout.addLayout(seconds)
         self.mode = combo(mode_options(), tr("main.mode"))
-        row = QHBoxLayout()
-        row.addWidget(QLabel(tr("main.before")))
-        row.addWidget(self.before)
-        row.addSpacing(12)
-        row.addWidget(QLabel(tr("main.after")))
-        row.addWidget(self.after)
-        row.addStretch(1)
-        kind = QHBoxLayout()
-        kind.addWidget(QLabel(tr("main.mode")))
-        kind.addWidget(self.mode)
-        kind.addSpacing(12)
-        kind.addWidget(self.merge)
-        kind.addStretch(1)
-        self.split = QCheckBox(tr("main.split"))
-        self.whole = QCheckBox(tr("main.whole"))
-        self.match_label = QLabel()
-        self.match_button = self._button(tr("main.match_button"), self.edit_match)
-        matches = QHBoxLayout()
-        matches.addWidget(self.split)
-        matches.addSpacing(12)
-        matches.addWidget(self.match_label, 1)
-        matches.addWidget(self.match_button)
-        matches.addSpacing(12)
-        matches.addWidget(self.whole)
-        layout = QVBoxLayout(group)
-        layout.addLayout(row)
-        layout.addLayout(kind)
-        layout.addLayout(matches)
+        self._labelled(layout, tr("main.mode"), self.mode)
+        self.merge = Switch(tr("main.merge"))
+        self.split = Switch(tr("main.split"))
+        self.whole = Switch(tr("main.whole"))
+        layout.addSpacing(4)
+        for switch in (self.merge, self.split, self.whole):
+            layout.addWidget(switch)
         self.split.toggled.connect(self._changed)
         self.whole.toggled.connect(self._changed)
         self.before.valueChanged.connect(self._seconds_changed)
         self.after.valueChanged.connect(self._seconds_changed)
         self.merge.toggled.connect(self._changed)
         self.mode.currentIndexChanged.connect(self._changed)
-        return group
+        return block
 
-    def _output_group(self) -> QGroupBox:
-        group = QGroupBox(tr("main.output_group"))
-        self.output, row = self._path_row(tr("main.output"), self.choose_output)
-        form = QFormLayout(group)
-        form.addRow(tr("main.output"), row)
-        return group
+    def _output_card(self) -> QFrame:
+        block = card(tr("main.output"))
+        self.output = QLineEdit()
+        self.output.setReadOnly(True)
+        self.output.setAccessibleName(tr("main.output"))
+        choose_button = self._button("…", self.choose_output)
+        choose_button.setProperty("small", True)
+        choose_button.setAccessibleName(tr("common.choose"))
+        choose_button.setToolTip(tr("common.choose"))
+        row = QHBoxLayout()
+        row.addWidget(self.output, 1)
+        row.addWidget(choose_button)
+        block.layout().addLayout(row)
+        return block
 
     # --- sessão para a tela ---
 
@@ -291,10 +300,6 @@ class MainWindow(QMainWindow):
                 spin.setMaximum(s.video.duration if s.video else 0.0)
             self.start.setValue(s.start)
             self.end.setValue(s.end)
-            self.video.setText(str(s.video.path) if s.video else "")
-            self.video_info.setText(
-                f"{s.video.width}x{s.video.height}  {s.video.fps:g} fps  {clock(s.video.duration)}"
-                if s.video else "")
             self.profile.clear()
             self.profile.addItem(tr("main.no_profile"), None)
             for p in settings.profiles:
@@ -312,6 +317,10 @@ class MainWindow(QMainWindow):
             self.output.setText(str(settings.output) if settings.output else "")
         finally:
             self._loading = False
+        shown = None if s.video_missing() else s.video
+        if shown != self._shown_video:
+            self._shown_video = shown
+            self.preview.set_video(shown, self._test_time)
         self.refresh()
 
     def refresh(self, quick: bool = False) -> None:
@@ -320,23 +329,17 @@ class MainWindow(QMainWindow):
         self.problems.setText("\n".join(tr(f"problem.{p}") for p in problems))
         self.problems.setVisible(not running)
         self.form.setEnabled(not running)
+        self.profile.setEnabled(not running)
+        self.settings_button.setEnabled(not running)
+        self.save_profile_button.setEnabled(not running)
         self.menuBar().setEnabled(not running)
         self.analyze_button.setEnabled(not problems and not running)
         self.analyze_button.setVisible(not running)
         for w in (self.progress, self.eta, self.cancel_button):
             w.setVisible(running)
-        r = s.region
-        self.region_label.setText(
-            tr("main.region_set", x=f"{r.x:.0%}", y=f"{r.y:.0%}", w=f"{r.w:.0%}", h=f"{r.h:.0%}")
-            if r else tr("main.region_missing"))
-        self.region_button.setEnabled(not s.video_missing())
-        m = s.match_area
-        kind = tr("main.match_clock" if m and m.kind == CLOCK else "main.match_code")
-        self.match_label.setText(
-            tr("main.match_set", kind=kind, x=f"{m.region.x:.0%}", y=f"{m.region.y:.0%}")
-            if m else tr("main.match_missing"))
-        self.match_label.setEnabled(s.split)
-        self.match_button.setEnabled(s.split and not s.video_missing())
+        self.preview.set_areas(s.region, s.match_area, s.split)
+        names = [n.strip() for n in [s.nickname, *s.aliases] if n.strip()]
+        self.preview.set_reading(list(dict.fromkeys(names)), s.tolerance, list(s.settings.ignored))
         self.whole.setEnabled(s.split)
         has_result = s.result is not None and not running
         self.result_label.setVisible(has_result)
@@ -391,8 +394,8 @@ class MainWindow(QMainWindow):
         if error:
             self.show_error(notice(error))
             return
-        self._test_time = None
         if not self._relocated(info):
+            self._test_time = None
             self.keep_session()
             self.session.set_video(info)
             self._opened = False
@@ -419,25 +422,6 @@ class MainWindow(QMainWindow):
             event.acceptProposedAction()
             # o Explorer fica preso até o evento acabar
             QTimer.singleShot(0, lambda: self.open_video(Path(files[0])))
-
-    def edit_region(self) -> None:
-        s = self.session
-        options = s.options()
-        dialog = RegionDialog(s.video, s.region, options.names, s.tolerance, options.ignored,
-                              self.reader, self._test_time, self)
-        if dialog.exec():
-            self.set_region(dialog.selected())
-        self._test_time = dialog.current_time()
-        dialog.deleteLater()
-
-    def edit_match(self) -> None:
-        s = self.session
-        dialog = RegionDialog(s.video, None, [], s.tolerance, [], self.reader, self._test_time, self,
-                              match=s.match_area, for_match=True)
-        if dialog.exec():
-            self.set_match_area(dialog.selected_match())
-        self._test_time = dialog.current_time()
-        dialog.deleteLater()
 
     def set_match_area(self, area: MatchArea | None) -> None:
         self.session.match_area = area
@@ -498,6 +482,7 @@ class MainWindow(QMainWindow):
         self.session = session
         self._opened = True
         self._test_time = None
+        self._shown_video = ()
         self.ensure_video()
         self.load()
         if self.session.result.kills and not self.session.video_missing():
@@ -711,6 +696,7 @@ class MainWindow(QMainWindow):
         self.session.settings = replace(self.session.settings, last=self.session.to_profile("last"))
         self.save_settings()
         self.keep_session()
+        self.preview.abandon()
         self.jobs.stop()
         finish_all()
         event.accept()

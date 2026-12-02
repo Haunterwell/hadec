@@ -9,6 +9,7 @@ from PySide6.QtGui import QDropEvent
 from hadec import settings as store
 from hadec.analyze import Result
 from hadec.gui.main_window import MainWindow, SharedReader, remaining
+from hadec.gui.widgets import Switch
 from hadec.i18n import tr
 from hadec.matches import CLOCK, CODE, MatchArea
 from hadec.models import Kill, Notice, Region
@@ -115,7 +116,7 @@ def test_drop(make, sample_video, qtbot):
     path = sample_video(name="com espaço é.mp4")
     drop(w, path)
     qtbot.waitUntil(lambda: w.session.video is not None, timeout=5000)
-    assert w.session.video.path == path and "com espaço é.mp4" in w.video.text()
+    assert w.session.video.path == path and "com espaço é.mp4" in w.preview.video_label.text()
     assert w.end.value() == pytest.approx(w.session.video.duration, abs=.01)
 
 
@@ -346,9 +347,8 @@ def test_split_without_clock_blocks(make, sample_video):
     w.split.setChecked(True)
     assert not w.analyze_button.isEnabled()
     assert "relógio" in w.problems.text().casefold()
-    assert "não marcado" in w.match_label.text().casefold()
     w.set_match_area(MatchArea(CLOCK, Region(0.4, 0, 0.2, 0.1)))
-    assert w.analyze_button.isEnabled() and "40%" in w.match_label.text()
+    assert w.analyze_button.isEnabled()
 
 
 def test_profile_keeps_split_and_clock(make, sample_video):
@@ -361,23 +361,86 @@ def test_profile_keeps_split_and_clock(make, sample_video):
     assert p.split and p.match_area == MatchArea(CODE, Region(0.8, 0.9, 0.2, 0.1))
 
 
-def test_match_dialog_result_is_used(make, sample_video, monkeypatch):
+def test_preview_match_is_used(make, sample_video):
     area = MatchArea(CODE, Region(0.8, 0.9, 0.2, 0.1))
-
-    class FakeDialog:
-        def __init__(self, *args, match=None, for_match=False, **kwargs):
-            assert for_match
-        def exec(self):
-            return True
-        def selected_match(self):
-            return area
-        def current_time(self):
-            return 3.0
-        def deleteLater(self):
-            pass
-
-    monkeypatch.setattr("hadec.gui.main_window.RegionDialog", FakeDialog)
     w = make(ready=sample_video())
     w.split.setChecked(True)
-    w.match_button.click()
-    assert w.session.match_area == area
+    w.preview.match_changed.emit(area)
+    assert w.session.match_area == area and w.analyze_button.isEnabled()
+
+
+# --- modelo C ---
+
+def test_window_has_preview_and_side_panel(make, sample_video, qtbot):
+    w = make(ready=sample_video())
+    assert w.preview.isVisible() and isinstance(w.split, Switch) and isinstance(w.merge, Switch)
+    assert isinstance(w.whole, Switch)
+    qtbot.waitUntil(w.preview.view.has_image, timeout=10000)
+    assert w.preview.view.region() == AREA
+    assert w.profile.isVisible() and w.settings_button.isVisible()
+
+
+def test_empty_window_preview_asks_for_video(make, monkeypatch):
+    w = make()
+    chosen = []
+    monkeypatch.setattr(w, "choose_video", lambda: chosen.append(1))
+    w.preview.choose_video.emit()
+    assert chosen and w.preview.choose_button.isVisible()
+
+
+def test_settings_button_opens_settings(make, monkeypatch):
+    w = make()
+    opened = []
+    monkeypatch.setattr(w, "open_settings", lambda: opened.append(1))
+    w.settings_button.click()
+    assert opened
+
+
+def test_preview_area_sets_session_region(make, sample_video, qtbot):
+    w = make(ready=sample_video())
+    qtbot.waitUntil(w.preview.view.has_image, timeout=10000)
+    w.set_region(None)
+    assert not w.analyze_button.isEnabled()
+    w.preview.region_changed.emit(Region(.1, .2, .3, .3))
+    assert w.session.region == Region(.1, .2, .3, .3) and w.analyze_button.isEnabled()
+
+
+def test_split_shows_clock_in_preview(make, sample_video):
+    w = make(ready=sample_video())
+    assert not w.preview.clock_option.isVisible()
+    w.split.setChecked(True)
+    assert w.preview.clock_option.isVisible()
+    assert "relógio" in w.problems.text().casefold()
+
+
+def test_preview_keeps_its_moment(make, sample_video, qtbot):
+    w = make(ready=sample_video())
+    qtbot.waitUntil(w.preview.test_button.isEnabled, timeout=10000)
+    w.preview.time.setValue(7)
+    w.nickname.setText("MUSO")
+    w.set_output(w.session.settings.output)
+    assert w.preview.current_time() == 7
+
+
+def test_preview_is_locked_while_running(make, sample_video, qtbot):
+    fake = FakeAnalyze()
+    fake.go.clear()
+    w = make(fake, ready=sample_video())
+    w.start_analysis()
+    qtbot.waitUntil(lambda: bool(fake.calls), timeout=5000)
+    assert w.running()
+    for x in (w.preview, w.start, w.end, w.nickname, w.split):
+        assert not x.isEnabledTo(w), x
+    w.cancel()
+    qtbot.waitUntil(lambda: not w.running(), timeout=5000)
+    for x in (w.preview, w.start, w.end, w.nickname, w.split):
+        assert x.isEnabledTo(w), x
+
+
+@pytest.mark.parametrize("language", ["pt", "en"])
+def test_window_fits_small_screen(make, sample_video, language, tmp_path):
+    w = make(settings=replace(Settings.defaults(), language=language, output=tmp_path),
+             ready=sample_video())
+    w.split.setChecked(True)
+    hint = w.minimumSizeHint()
+    assert hint.width() <= 1366 and hint.height() <= 728

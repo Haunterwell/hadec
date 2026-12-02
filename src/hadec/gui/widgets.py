@@ -4,7 +4,8 @@ import cv2
 import numpy as np
 from PySide6.QtCore import QPoint, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QValidator
-from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QWidget
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QLabel, QVBoxLayout,
+                               QWidget)
 
 from ..cuts import MAX_SECONDS
 from ..i18n import tr
@@ -124,6 +125,20 @@ def plain(text: str = "") -> QLabel:
     label = QLabel(text)
     label.setTextFormat(Qt.TextFormat.PlainText)
     return label
+
+
+def card(title: str = "") -> QFrame:
+    """Bloco arredondado; o título vai em letras pequenas maiúsculas."""
+    block = QFrame()
+    block.setObjectName("card")
+    layout = QVBoxLayout(block)
+    layout.setContentsMargins(14, 12, 14, 14)
+    layout.setSpacing(6)
+    if title:
+        label = QLabel(title.upper())
+        label.setProperty("section", True)
+        layout.addWidget(label)
+    return block
 
 
 def fit(window: QWidget, width: int, height: int, centre: bool = False) -> None:

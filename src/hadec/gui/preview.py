@@ -6,8 +6,8 @@ import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QHBoxLayout, QLabel, QListWidget,
-                               QListWidgetItem, QPushButton, QSlider, QStackedWidget, QVBoxLayout,
-                               QWidget)
+                               QListWidgetItem, QPushButton, QSizePolicy, QSlider, QStackedWidget,
+                               QVBoxLayout, QWidget)
 
 from ..feed import classify, group_lines
 from ..frames import cut_out, grab_frame
@@ -212,6 +212,7 @@ class PreviewPanel(QWidget):
 
         # com vídeo
         self.video_label = plain()
+        self.video_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.change_button = QPushButton(tr("preview.change"))
         self.change_button.clicked.connect(self.choose_video)
         self.view = RegionView()
@@ -234,11 +235,15 @@ class PreviewPanel(QWidget):
         self.match_kind.addItem(tr("match.clock"), CLOCK)
         self.match_kind.addItem(tr("match.code"), CODE)
         self.match_kind.setToolTip(tr("match.code_hint"))
+        self.match_kind.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.match_kind.setMinimumContentsLength(10)
         self.test_button = QPushButton(tr("region.test"))
         self.test_button.setAutoDefault(False)
         self.test_button.setEnabled(False)
         self.status = plain()
         self.status.setWordWrap(True)
+        self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.lines = QListWidget()
         self.lines.setAccessibleName(tr("region.lines"))
         self.lines.setMaximumHeight(96)
@@ -304,6 +309,7 @@ class PreviewPanel(QWidget):
         self.view.clear_image()
         self.video_label.setText(f"{info.path.name} · {info.width}×{info.height} · "
                                  f"{info.fps:g} fps · {clock(info.duration)}")
+        self.video_label.setToolTip(str(info.path))
         last = max(0.0, info.duration - 0.5)
         for w in (self.time, self.slider):
             w.blockSignals(True)
@@ -351,7 +357,7 @@ class PreviewPanel(QWidget):
             w.setVisible(self._split)
         on_clock = self._clock_mode()
         self.match_kind.setVisible(on_clock)
-        self.lines.setVisible(not on_clock)
+        self._show_lines()
         killfeed = (self._region or SUGGESTION, style.ACCENT, tr("preview.killfeed"),
                     self._region is None)
         match_region = self._match.region if self._match else None
@@ -438,6 +444,11 @@ class PreviewPanel(QWidget):
         self.lines.clear()
         self.status.clear()
         self.status.setToolTip("")
+        self._show_lines()
+
+    def _show_lines(self) -> None:
+        """A lista só ocupa espaço quando há linhas lidas do killfeed."""
+        self.lines.setVisible(not self._clock_mode() and self.lines.count() > 0)
 
     # --- testar ---
 
@@ -470,6 +481,7 @@ class PreviewPanel(QWidget):
                 if found == "kill":
                     item.setForeground(QColor(style.GOOD))
                 self.lines.addItem(item)
+            self._show_lines()
             self.status.setText("" if self.lines.count() else tr("region.nothing"))
 
         def failed(n) -> None:

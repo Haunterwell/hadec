@@ -285,7 +285,7 @@ def test_test_reads_killfeed_lines(qtbot, sample_video):
     assert any("MUSO → ALECRIM" in x and "morte" in x.casefold() for x in lines)
     assert reader.shapes == [(180, 320, 3)]
     assert reader.thread is not threading.main_thread()
-    assert p.test_button.isEnabled()
+    assert p.test_button.isEnabled() and p.lines.isVisible()
 
 
 def test_test_reads_the_clock(qtbot, sample_video):
