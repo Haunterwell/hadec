@@ -16,7 +16,7 @@ from ..matches import video_look
 from ..models import Notice
 from ..session import Item, Session, can_write
 from .dialogs import TITLE, ask
-from .widgets import plain
+from .widgets import card, plain
 from .worker import Jobs, Worker
 
 
@@ -63,9 +63,11 @@ class ResultDialog(QDialog):
         row.addWidget(self.review_button)
         row.addWidget(self.confirmed_button)
         row.addWidget(self.all_button)
+        block = card()
+        block.layout().addWidget(self.text)
+        block.layout().addWidget(self.warnings)
         layout = QVBoxLayout(self)
-        layout.addWidget(self.text)
-        layout.addWidget(self.warnings)
+        layout.addWidget(block)
         layout.addSpacing(8)
         layout.addLayout(row)
         self.setMinimumWidth(560)
@@ -114,10 +116,12 @@ class ExportDialog(QDialog):
         row.addWidget(self.folder_button)
         row.addWidget(self.cancel_button)
         row.addWidget(self.close_button)
+        block = card()
+        block.layout().addWidget(self.text)
+        block.layout().addWidget(self.progress)
+        block.layout().addWidget(self.details, 1)
         layout = QVBoxLayout(self)
-        layout.addWidget(self.text)
-        layout.addWidget(self.progress)
-        layout.addWidget(self.details, 1)
+        layout.addWidget(block, 1)
         layout.addLayout(row)
         self.setMinimumWidth(560)
 

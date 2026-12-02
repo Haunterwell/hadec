@@ -5,7 +5,6 @@ import threading
 import time
 from dataclasses import replace
 
-import numpy as np
 import pytest
 from PySide6.QtCore import QLocale, QPoint, Qt
 from PySide6.QtWidgets import QApplication, QDialog, QLabel
@@ -17,12 +16,10 @@ from hadec.gui import app as app_module
 from hadec.gui import dialogs, worker
 from hadec.gui.language import apply_language
 from hadec.gui.main_window import MainWindow
-from hadec.gui.region_dialog import RegionDialog
 from hadec.gui.result_dialog import ResultDialog
 from hadec.gui.review import Player, ReviewWindow
 from hadec.gui.settings_dialog import SettingsDialog
 from hadec.gui.widgets import seconds_spin
-from hadec.media import probe
 from hadec.models import Kill, Region
 from hadec.session import Session
 from hadec.settings import Settings
@@ -221,12 +218,11 @@ def test_position_works_without_playback(qtbot, tmp_path):
 def test_windows_fit_the_screen(ready, qtbot):
     w = ready()
     area = w.screen().availableGeometry()
-    dialogs_ = [ReviewWindow(w.session, lambda i: None, None), SettingsDialog(w.session.settings),
-                RegionDialog(w.session.video, AREA, ["F"], 80, [], lambda: None)]
+    dialogs_ = [ReviewWindow(w.session, lambda i: None, None), SettingsDialog(w.session.settings)]
     for x in (w, *dialogs_):
         qtbot.addWidget(x)
         x.show()
-        limit = 900 if isinstance(x, ReviewWindow) else area.width()  # fontes do offscreen são largas
+        limit = 1000 if isinstance(x, ReviewWindow) else area.width()  # fontes do offscreen são largas
         assert x.width() <= limit and x.height() <= area.height() - 30, type(x).__name__
     for d in dialogs_:
         d.reject()
@@ -242,59 +238,6 @@ def test_without_settings_path_nothing_is_written(make, tmp_path):
 
 
 # --- menores ---
-
-def test_drag_while_loading_still_shows_new_frame(qtbot, sample_video):
-    d = RegionDialog(probe(sample_video()), AREA, ["F"], 80, [], lambda: None)
-    qtbot.addWidget(d)
-    d.show()
-    qtbot.waitUntil(lambda: d.view.has_image() and d.test_button.isEnabled(), timeout=10000)
-    old = d.view.image().copy()
-    d.time.setValue(20)
-    d.view.changed.emit()
-    assert not d.test_button.isEnabled()
-    qtbot.waitUntil(lambda: d.test_button.isEnabled(), timeout=10000)
-    assert not np.array_equal(d.view.image(), old)
-    d.reject()
-
-
-def test_old_test_result_is_dropped(qtbot, sample_video):
-    go = threading.Event()
-
-    class Slow:
-        def read(self, image):
-            go.wait(5)
-            raise RuntimeError("antigo")
-
-    d = RegionDialog(probe(sample_video()), AREA, ["F"], 80, [], Slow)
-    qtbot.addWidget(d)
-    d.show()
-    qtbot.waitUntil(lambda: d.test_button.isEnabled(), timeout=10000)
-    d.test_button.click()
-    d.view.changed.emit()
-    go.set()
-    qtbot.wait(200)
-    assert "antigo" not in d.status.text()
-    d.reject()
-
-
-def test_closing_area_dialog_does_not_freeze(qtbot, sample_video):
-    go = threading.Event()
-
-    def slow():
-        go.wait(5)
-        raise RuntimeError("x")
-
-    d = RegionDialog(probe(sample_video()), AREA, ["F"], 80, [], slow)
-    qtbot.addWidget(d)
-    d.show()
-    qtbot.waitUntil(lambda: d.test_button.isEnabled(), timeout=10000)
-    d.test_button.click()
-    start = time.monotonic()
-    d.reject()
-    assert time.monotonic() - start < 1
-    go.set()
-    worker.finish_all()
-
 
 def test_seconds_reach_the_file_on_close(ready):
     w = ready()

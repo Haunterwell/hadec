@@ -2,12 +2,13 @@ import os
 import subprocess
 import sys
 import threading
+import time
 
 import numpy as np
 import pytest
 from PySide6.QtCore import QPoint, Qt
 
-from hadec.gui import style
+from hadec.gui import style, worker
 from hadec.feed import DEFAULT_IGNORED
 from hadec.frames import grab_frame
 from hadec.gui.preview import MATCH_SUGGESTION, SUGGESTION, PreviewPanel, RegionView
@@ -348,3 +349,30 @@ def test_reader_error_is_text(qtbot, sample_video):
     p.test_button.click()
     qtbot.waitUntil(lambda: "leitor quebrado" in p.status.text(), timeout=5000)
     assert p.test_button.isEnabled()
+
+
+def test_drag_while_loading_still_shows_new_frame(qtbot, sample_video):
+    p = loaded(qtbot, sample_video)
+    old = p.view.image().copy()
+    p.time.setValue(20)
+    p.view.changed.emit()
+    assert not p.test_button.isEnabled()
+    qtbot.waitUntil(p.test_button.isEnabled, timeout=10000)
+    assert not np.array_equal(p.view.image(), old)
+
+
+def test_abandon_does_not_wait_for_a_slow_reader(qtbot, sample_video):
+    go = threading.Event()
+
+    def slow():
+        go.wait(5)
+        raise RuntimeError("x")
+
+    p = loaded(qtbot, sample_video)
+    p._reader_factory = slow
+    p.test_button.click()
+    start = time.monotonic()
+    p.abandon()
+    assert time.monotonic() - start < 1
+    go.set()
+    worker.finish_all()

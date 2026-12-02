@@ -90,3 +90,17 @@ def test_summary():
     assert i18n.summary_text("ALECRIM", KILLS[:1], 1, False) == (
         "ALECRIM got 1 kill: 1 confirmed and 0 doubtful (1 clip). Partial count.")
     assert summary("F", KILLS[:1], 1, True).startswith("F fez 1 kill")
+
+
+def test_no_unused_texts():
+    text = ""
+    for f in SRC.rglob("*.py"):
+        body = f.read_text(encoding="utf-8")
+        if f.name == "i18n.py":  # sem o próprio dicionário de textos
+            body = body[body.index("\n}\n", body.index("_BOTH")):]
+        text += body
+    quoted = set(re.findall(r"""["']([a-z_][a-z_0-9.]*)["']""", text))
+    used = quoted | {f"{q}.{n}" for q in quoted for n in ("one", "many")}  # plural(n, "chave")
+    unused = [k for k in i18n.TEXTS["pt"]
+              if k not in used and not k.startswith(("error.", "problem."))]
+    assert not unused, unused

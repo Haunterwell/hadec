@@ -230,3 +230,9 @@ def test_text_reading_device(qtbot):
 
 def test_whole_match_is_kept(make):
     assert make(replace(CUSTOM, whole_match=True)).value().whole_match is True
+
+
+def test_settings_use_switches(make):
+    from hadec.gui.widgets import Switch
+    d = make()
+    assert isinstance(d.subfolder, Switch) and isinstance(d.merge, Switch)

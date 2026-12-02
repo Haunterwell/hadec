@@ -60,15 +60,8 @@ _BOTH = {
     "summary.partial": ("Contagem parcial.", "Partial count."),
     # marcar área
     "common.cancel": ("Cancelar", "Cancel"),
-    "region.title": ("Área do killfeed", "Kill feed area"),
-    "region.hint": ("Arraste um retângulo sobre o killfeed. Escolha um instante em que ele apareça e "
-                    "clique em Testar.",
-                    "Drag a rectangle over the kill feed. Pick a moment when it is visible and click "
-                    "Test."),
     "region.time": ("Instante", "Moment"),
     "region.test": ("Testar", "Test"),
-    "region.use": ("Usar esta área", "Use this area"),
-    "region.read": ("Texto lido", "Text read"),
     "region.lines": ("Linhas do killfeed", "Kill feed lines"),
     "region.loading": ("Carregando o quadro…", "Loading the frame…"),
     "region.reading": ("Lendo…", "Reading…"),
@@ -78,14 +71,7 @@ _BOTH = {
     "region.death": ("morte do jogador", "player's death"),
     "region.objective": ("objetivo ignorado", "ignored objective"),
     "region.other": ("outra linha", "other line"),
-    "match.title": ("Marcar relógio da partida", "Mark the match clock"),
-    "match.hint": ("Arraste um retângulo sobre o relógio da partida (ou sobre o código). Escolha um "
-                   "instante de jogo e clique em Testar.",
-                   "Drag a rectangle over the match clock (or the match code). Pick a moment of "
-                   "play and click Test."),
     "match.clock": ("Relógio (recomendado)", "Clock (recommended)"),
-    "match.clock_hint": ("Fica sempre no mesmo lugar e não é coberto pela live.",
-                         "Always in the same place and not covered by the stream overlay."),
     "match.code": ("Código da partida", "Match code"),
     "match.code_hint": ("Use só se o relógio não aparecer. Costuma ser pequeno e pode ficar coberto "
                         "pela sobreposição da live.",
@@ -101,6 +87,10 @@ _BOTH = {
     "preview.clock": ("Relógio", "Clock"),
     "preview.span_from": ("Analisar de", "Analyze from"),
     "preview.span_to": ("até", "to"),
+    "preview.hint": ("Arraste sobre o quadro para marcar a área escolhida. Use um instante em que "
+                     "ela apareça e clique em Testar.",
+                     "Drag over the frame to mark the chosen area. Pick a moment when it is "
+                     "visible and click Test."),
     # tela principal
     "common.choose": ("Escolher…", "Choose…"),
     "common.yes": ("Sim", "Yes"),
@@ -117,12 +107,7 @@ _BOTH = {
     "settings.ocr_hint": (
         "A GPU pode ser bem mais rápida. Se ela falhar ou for mais lenta, o HADEC usa a CPU.",
         "The GPU can be much faster. If it fails or is slower, HADEC uses the CPU."),
-    "main.video": ("Vídeo", "Video"),
     "main.videos": ("Vídeos", "Videos"),
-    "main.drop_here": ("Arraste um MP4 para cá ou clique em Escolher",
-                       "Drag an MP4 here or click Choose"),
-    "main.start": ("De", "From"),
-    "main.end": ("até", "to"),
     "main.player": ("Jogador", "Player"),
     "main.profile": ("Perfil", "Profile"),
     "main.no_profile": ("Sem perfil", "No profile"),
@@ -137,24 +122,13 @@ _BOTH = {
                             "Valores menores aceitam mais erros de leitura.",
                             "Minimum similarity between the text read and the nickname, from 50 to "
                             "100. Lower values accept more reading errors."),
-    "main.region": ("Killfeed", "Kill feed"),
-    "main.region_button": ("Marcar área e testar…", "Mark area and test…"),
-    "main.region_set": ("Área marcada: início {x}, {y}; tamanho {w} x {h}",
-                        "Area marked: start {x}, {y}; size {w} x {h}"),
-    "main.region_missing": ("Área não marcada", "Area not marked"),
     "main.cuts": ("Cortes", "Cuts"),
     "main.before": ("Antes da kill", "Before the kill"),
     "main.after": ("Depois da kill", "After the kill"),
     "main.merge": ("Juntar kills próximas", "Merge nearby kills"),
     "main.split": ("Separar por partida", "Split by match"),
-    "main.match_button": ("Marcar relógio…", "Mark clock…"),
-    "main.match_missing": ("Relógio não marcado", "Clock not marked"),
-    "main.match_set": ("{kind} marcado: início {x}, {y}", "{kind} marked: start {x}, {y}"),
-    "main.match_clock": ("Relógio", "Clock"),
-    "main.match_code": ("Código", "Code"),
     "main.whole": ("Partida inteira", "Whole match"),
     "main.mode": ("Gerar", "Create"),
-    "main.output_group": ("Saída e processamento", "Output and processing"),
     "main.output": ("Pasta de saída", "Output folder"),
     "main.analyze": ("Analisar", "Analyze"),
     "main.cut": ("Cortar…", "Cut…"),

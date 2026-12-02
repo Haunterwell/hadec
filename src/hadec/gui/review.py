@@ -17,7 +17,7 @@ from ..export import real_start
 from ..i18n import plural, tr
 from ..session import Item, Session
 from . import style
-from .widgets import TimeSpin, clock, fit, seconds_spin
+from .widgets import TimeSpin, card, clock, fit, seconds_spin
 from .worker import Jobs
 
 CUT, TIME, WHO, SURE, BEFORE, AFTER, REAL = range(7)
@@ -207,15 +207,15 @@ class ReviewWindow(QDialog):
         self.export_button.setProperty("primary", True)
         close = self._button(tr("common.close"), self.reject)
 
-        right = QWidget()
-        side = QVBoxLayout(right)
-        side.setContentsMargins(0, 0, 0, 0)
+        right = card()
+        side = right.layout()
+        side.setContentsMargins(8, 8, 8, 8)
         side.addWidget(self.player, 1)
         side.addWidget(self.notice)
         side.addWidget(self.add_button)
-        left = QWidget()
-        main = QVBoxLayout(left)
-        main.setContentsMargins(0, 0, 0, 0)
+        left = card()
+        main = left.layout()
+        main.setContentsMargins(8, 8, 8, 8)
         main.addWidget(self.table, 1)
         marks = QHBoxLayout()
         for b in (self.all_button, self.none_button, self.remove_button):

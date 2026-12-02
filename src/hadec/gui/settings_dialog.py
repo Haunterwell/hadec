@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit,
                                QPushButton, QTabWidget, QVBoxLayout, QWidget)
 
@@ -14,7 +14,7 @@ from ..i18n import notice, tr
 from ..media import MediaError
 from ..settings import Profile, Settings
 from . import dialogs
-from .widgets import CalmSpin, choose, combo, fit, mode_options, ocr_options, seconds_spin
+from .widgets import CalmSpin, Switch, choose, combo, fit, mode_options, ocr_options, seconds_spin
 
 
 class SettingsDialog(QDialog):
@@ -59,9 +59,9 @@ class SettingsDialog(QDialog):
         row = QHBoxLayout()
         row.addWidget(self.output, 1)
         row.addWidget(self._button(tr("common.choose"), self._choose_output))
-        self.subfolder = QCheckBox(tr("settings.subfolder"))
+        self.subfolder = Switch(tr("settings.subfolder"))
         self.before, self.after = seconds_spin(), seconds_spin()
-        self.merge = QCheckBox(tr("main.merge"))
+        self.merge = Switch(tr("main.merge"))
         self.mode = combo(mode_options(), tr("main.mode"))
         self.pattern = QLineEdit()
         self.pattern.textChanged.connect(self._check)

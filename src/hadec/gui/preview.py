@@ -217,6 +217,7 @@ class PreviewPanel(QWidget):
         self.change_button.clicked.connect(self.choose_video)
         self.view = RegionView()
         self.view.setMinimumSize(320, 180)
+        self.view.setToolTip(tr("preview.hint"))
         self.time = TimeSpin(0)
         self.time.setAccessibleName(tr("region.time"))
         self.slider = QSlider(Qt.Orientation.Horizontal)

@@ -51,7 +51,6 @@ def test_fields_have_accessible_names(qtbot, tmp_path, sample_video):
 
     from hadec.analyze import Result
     from hadec.gui.main_window import MainWindow
-    from hadec.gui.region_dialog import RegionDialog
     from hadec.gui.result_dialog import ExportDialog
     from hadec.gui.review import ReviewWindow
     from hadec.gui.settings_dialog import SettingsDialog
@@ -65,12 +64,11 @@ def test_fields_have_accessible_names(qtbot, tmp_path, sample_video):
     s.nickname, s.region = "F", Region(0, 0, .5, .5)
     s.set_result(Result([Kill(5.0, "F", "X", True, 3, 99.0)], True, [], []))
     review = ReviewWindow(s, lambda items: None)
-    region = RegionDialog(s.video, s.region, ["F"], 80, [], lambda: None)
     main = MainWindow(settings, tmp_path / "s.json", lambda: None)
     main.open_video(s.video.path)
     main.split.setChecked(True)
     windows = [main, MainWindow(settings, tmp_path / "e.json", lambda: None), SettingsDialog(settings),
-               ExportDialog(s, s.items), review, region]
+               ExportDialog(s, s.items), review]
     missing = []
     for w in windows:
         qtbot.addWidget(w)
@@ -85,7 +83,6 @@ def test_fields_have_accessible_names(qtbot, tmp_path, sample_video):
             if not name.strip():
                 missing.append((type(w).__name__, type(child).__name__))
     review.reject()
-    region.reject()
     assert not missing
 
 
@@ -108,3 +105,26 @@ def test_font_family_falls_back(monkeypatch):
     assert style.font_family() == "Segoe UI"
     monkeypatch.setattr(style.QFontDatabase, "hasFamily", staticmethod(lambda name: True))
     assert style.font_family() == "Segoe UI Variable"
+
+
+def test_dialogs_use_cards(qtbot, tmp_path, sample_video):
+    from dataclasses import replace
+
+    from PySide6.QtWidgets import QFrame
+
+    from hadec.analyze import Result
+    from hadec.gui.result_dialog import ExportDialog, ResultDialog
+    from hadec.gui.review import ReviewWindow
+    from hadec.media import probe
+    from hadec.models import Kill, Region
+    from hadec.session import Session
+    from hadec.settings import Settings
+    s = Session(replace(Settings.defaults(), language="pt", output=tmp_path))
+    s.set_video(probe(sample_video()))
+    s.nickname, s.region = "F", Region(0, 0, .5, .5)
+    s.set_result(Result([Kill(5.0, "F", "X", True, 3, 99.0)], True, [], []))
+    review = ReviewWindow(s, lambda items: None)
+    for d in (ResultDialog(s), ExportDialog(s, s.items), review):
+        qtbot.addWidget(d)
+        assert [f for f in d.findChildren(QFrame) if f.objectName() == "card"], type(d).__name__
+    review.reject()
