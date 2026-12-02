@@ -16,6 +16,7 @@ Finds one player's kills in a Deadlock VOD and cuts each one, **with no quality 
 - Tells you how many kills it found and asks whether to cut them all. You can choose, add and adjust each one.
 - Cuts without re-encoding: same resolution, same quality. The original video is never changed.
 - You set the seconds before and after, separate clips or a single video, the folder and the file names.
+- Championship mode: finds the kills of several players in a single analysis, joins kills by the same player up to 30 s apart and saves one folder per player.
 - Ignores structures and events, such as Guardians, Walkers and soul urns.
 - Reads the text on the CPU or, if you prefer, on the graphics card.
 - Runs on your PC and does not send the video anywhere. English and Portuguese.

@@ -16,6 +16,7 @@ Encontra as kills de um jogador em uma VOD de Deadlock e corta cada uma, **sem p
 - Diz quantas kills achou e pergunta se quer cortar todas. Dá para escolher, adicionar e ajustar cada uma.
 - Corta sem recodificar: mesma resolução, mesma qualidade. O vídeo original nunca é alterado.
 - Você define os segundos antes e depois, clipes separados ou vídeo único, pasta e nome dos arquivos.
+- Modo Campeonato: procura as kills de vários jogadores numa análise só, junta as kills do mesmo jogador feitas em até 30 s e grava uma pasta por jogador.
 - Ignora estruturas e eventos, como Guardião, Andador e Bolsa de Almas.
 - Lê o texto na CPU ou, se preferir, na placa de vídeo.
 - Funciona no seu PC, sem enviar o vídeo para nenhum lugar. Português e inglês.

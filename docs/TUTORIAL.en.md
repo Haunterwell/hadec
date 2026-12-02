@@ -58,6 +58,31 @@ Check **Whole match** to also save the match from start to end (`Match 1 - full.
 
 Only matches where the player made at least one kill are found.
 
+### Championship (optional)
+
+To put together a championship's best moments, with the kills of several players at once.
+
+![Championship turned on](img/7-championship-en.png)
+
+1. In **Cuts**, turn on **Championship**. The **Nickname** and **Other names** fields make way for **Players**.
+2. Write one player per line. If the kill feed tends to read a name another way, add the other spellings after a comma, on the same line: `ALECRIM, ALECR1M`. The first name is the one used for folders and files.
+3. Click **Test** on the preview: each line says whose kill it is, such as `TROVAO → ALECRIM: kill by TROVAO`.
+4. Analyze just once. At the end, the count is per player: `ALECRIM 3 kills, TROVAO 1, VENTANIA 1 (3 clips).`
+
+Kills by the same player up to 30 seconds apart become a single clip, good for multikills. Kills by different players are never joined. That is why **Merge nearby kills** stays off while Championship is on.
+
+Each player gets a folder with their clips:
+
+```
+Clips/
+  ALECRIM/  ALECRIM_01_00h00m12s_3kills.mp4
+  TROVAO/   TROVAO_01_00h00m22s_ALECRIM.mp4
+```
+
+With **Split by match**, the player folders go inside each match's folder. With **Create → Single video**, each player gets their own (`ALECRIM_todas.mp4`). In the review, the **Player** column shows whose kill each one is, and **Add kill here** asks which player it belongs to.
+
+Use **Save profile…** to keep the list for another day of the championship. If you forget a player, add the name and analyze again.
+
 ## 5. Analyze
 
 Click **Analyze** and follow the progress. You can cancel: the kills already found are kept.

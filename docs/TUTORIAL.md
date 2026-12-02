@@ -58,6 +58,31 @@ Marque **Partida inteira** para gravar também a partida do começo ao fim (`Par
 
 Só aparecem partidas em que o jogador fez pelo menos uma kill.
 
+### Campeonato (opcional)
+
+Para montar os melhores momentos de um campeonato, com as kills de vários jogadores de uma vez.
+
+![Campeonato ligado](img/7-campeonato-pt.png)
+
+1. Em **Cortes**, ligue **Campeonato**. Os campos **Nickname** e **Outros nomes** dão lugar a **Jogadores**.
+2. Escreva um jogador por linha. Se o killfeed costuma ler o nome de outro jeito, coloque as outras formas depois de vírgula, na mesma linha: `ALECRIM, ALECR1M`. O primeiro nome é o que vai nas pastas e nos arquivos.
+3. Clique em **Testar** na prévia: cada linha diz de quem é a kill, como `TROVAO → ALECRIM: kill de TROVAO`.
+4. Analise uma vez só. No fim, a contagem sai por jogador: `ALECRIM 3 kills, TROVAO 1, VENTANIA 1 (3 clipes).`
+
+Kills do mesmo jogador com até 30 segundos entre uma e a próxima viram um clipe só, bom para as multikills. Kills de jogadores diferentes nunca se juntam. Por isso, **Juntar kills próximas** fica desligada enquanto o Campeonato estiver ligado.
+
+Cada jogador ganha uma pasta com os clipes dele:
+
+```
+Clipes/
+  ALECRIM/  ALECRIM_01_00h00m12s_3kills.mp4
+  TROVAO/   TROVAO_01_00h00m22s_ALECRIM.mp4
+```
+
+Com **Separar por partida**, as pastas dos jogadores ficam dentro da pasta de cada partida. Em **Gerar → Vídeo único**, cada jogador ganha o seu (`ALECRIM_todas.mp4`). Na revisão, a coluna **Jogador** mostra de quem é cada kill, e **Adicionar kill aqui** pergunta de qual jogador ela é.
+
+Use **Salvar perfil…** para guardar a lista e reaproveitar em outro dia do campeonato. Se esquecer um jogador, acrescente o nome e analise de novo.
+
 ## 5. Analise
 
 Clique em **Analisar** e acompanhe o progresso. Dá para cancelar: as kills já encontradas são mantidas.
