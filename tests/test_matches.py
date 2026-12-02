@@ -13,6 +13,10 @@ def test_parse_clock(text, seconds):
     assert parse_clock(text) == seconds
 
 
+def test_parse_clock_split_digit_is_not_hours():
+    assert parse_clock("1 5:17") == 917
+
+
 @pytest.mark.parametrize("text", ["", "ALMAS", "15:77", "99999", "12", "1:75:00"])
 def test_parse_clock_rejects(text):
     assert parse_clock(text) is None
@@ -38,11 +42,18 @@ def test_read_mark_joins_boxes_left_to_right():
     assert read_mark([], CLOCK) is None
 
 
-def fake_clock(*games, pause=None, holes=()):
-    """games: (início, fim) na VOD. pause=(instante, duração) congela o relógio."""
+def fake_clock(*games, pause=None, holes=(), wrong=None):
+    """games: (início, fim) na VOD. pause=(instante, duração) congela o relógio.
+
+    holes: instantes sem leitura. wrong: {instante: leitura errada}.
+    """
+    holes = set(holes)
+
     def look(t):
         if int(t) in holes:
             return None
+        if wrong and int(t) in wrong:
+            return wrong[int(t)]
         for start, end in games:
             if start <= t <= end:
                 clock = t - start
@@ -153,3 +164,28 @@ def test_video_look_past_the_end_is_no_mark(sample_video):
             return [TextBox("15:17", 0, 0, 1, 1, 0.9)]
 
     assert video_look(info, MatchArea(CLOCK, Region(0, 0, 1, 1)), Reader())(500.0) is None
+
+
+def test_hidden_clock_after_last_kill_keeps_the_end():
+    # loja ou tela de morte escondem o relógio por quase um minuto
+    look = fake_clock((100, 1900), holes=range(1325, 1376))
+    m = find_matches([500, 1300], look, CLOCK, 3000)
+    assert abs(m[0].end - 1900) <= 1
+
+
+def test_hidden_clock_before_first_kill_keeps_the_start():
+    look = fake_clock((100, 1900), holes=[*range(95, 106), *range(1380, 1461)])
+    m = find_matches([1500], look, CLOCK, 3000)
+    assert 100 <= m[0].start <= 107  # o relógio só aparece depois do buraco de 95 a 105 s
+
+
+def test_one_wrong_reading_at_a_kill_does_not_split_the_match():
+    look = fake_clock((100, 1900), wrong={800: 2500})
+    m = find_matches([400, 800, 1200, 1300], look, CLOCK, 3000)
+    assert [x.members for x in m] == [(0, 1, 2, 3)]
+
+
+def test_one_wrong_reading_in_the_search_does_not_move_the_end():
+    look = fake_clock((100, 1900), wrong={1895: 5})  # cai no meio da busca binária
+    m = find_matches([500], look, CLOCK, 3000)
+    assert abs(m[0].end - 1900) <= 1

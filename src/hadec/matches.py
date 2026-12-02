@@ -25,7 +25,11 @@ class MatchArea:
 
 def parse_clock(text: str) -> int | None:
     s = text.translate(_DIGIT).strip()
-    s = re.sub(r"(?<=\d)\s*[:.;,\s]\s*(?=\d)", ":", s)
+    s = re.sub(r"\s*:\s*", ":", s)
+    if ":" in s:  # com dois-pontos, um espaço entre algarismos é só um algarismo partido
+        s = re.sub(r"(?<=\d)\s+(?=\d)", "", s)
+    else:
+        s = re.sub(r"(?<=\d)\s*[.;,\s]\s*(?=\d)", ":", s)
     m = re.search(r"(?<!\d)(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?!\d)", s)
     if m:
         hours, minutes, secs = int(m[1] or 0), int(m[2]), int(m[3])
@@ -56,6 +60,10 @@ def read_mark(boxes: list[TextBox], kind: str) -> Mark | None:
 _SAME_START = 300.0  # pausas mudam o início estimado; partidas reais ficam bem mais longe
 _STEP = 30.0
 _PRECISION = 1.0
+_QUIET = 3  # passos a mais sem leitura antes de dar a partida por encerrada (loja, morte)
+_RECHECK = 2.0
+
+_IN, _NONE, _OTHER = "in", "none", "other"
 
 
 @dataclass(frozen=True)
@@ -106,22 +114,37 @@ def _find(times, read, kind, duration) -> list[Match]:
                 keys[i] = _key(kind, t, mark)
                 break
 
+    def key_at(t: float):
+        mark = read(t)
+        return _key(kind, t, mark) if isinstance(mark, int if kind == CLOCK else str) else None
+
     groups: list[list[int]] = []
     for i in order:
-        if i in keys:
-            if groups and _same(kind, keys[groups[-1][-1]], keys[i]):
-                groups[-1].append(i)
-            else:
-                groups.append([i])
+        if i not in keys:
+            continue
+        if groups and not _same(kind, keys[groups[-1][-1]], keys[i]):
+            # uma leitura errada não pode abrir outra partida: confere em outro instante
+            again = key_at(times[i] + _RECHECK)
+            if again is None:
+                again = key_at(times[i] - _RECHECK)
+            if again is not None and _same(kind, keys[groups[-1][-1]], again):
+                keys[i] = again
+            elif again is None or not _same(kind, keys[i], again):
+                del keys[i]
+                continue
+        if groups and _same(kind, keys[groups[-1][-1]], keys[i]):
+            groups[-1].append(i)
+        else:
+            groups.append([i])
     if not groups:
         return []
 
-    def inside(key) -> Callable[[float], bool]:
-        def check(x: float) -> bool:
-            mark = read(x)
-            if not isinstance(mark, int if kind == CLOCK else str):
-                return False
-            return _same(kind, key, _key(kind, x, mark))
+    def inside(key) -> Callable[[float], str]:
+        def check(x: float) -> str:
+            found = key_at(x)
+            if found is None:
+                return _NONE
+            return _IN if _same(kind, key, found) else _OTHER
         return check
 
     bounds = []
@@ -133,7 +156,7 @@ def _find(times, read, kind, duration) -> list[Match]:
         begin = first
         if kind == CLOCK:
             guess = max(left, min(first, keys[group[0]]))
-            if same_first(guess):
+            if same_first(guess) == _IN:
                 begin = guess
         start = _edge(begin, left, same_first)
         end = _edge(last, right, inside(keys[group[-1]]))
@@ -154,29 +177,47 @@ def _find(times, read, kind, duration) -> list[Match]:
             for n, (s, e) in enumerate(bounds)]
 
 
-def _edge(good: float, limit: float, same: Callable[[float], bool]) -> float:
-    """Anda de `good` (dentro da partida) até `limit` e devolve o último instante dentro."""
+def _edge(good: float, limit: float, state: Callable[[float], str]) -> float:
+    """Anda de `good` (dentro da partida) até `limit` e devolve o último instante dentro.
+
+    Outra partida lida encerra na hora (conferida 1 s depois); sem leitura, só depois de
+    vários passos seguidos, porque a loja e a tela de morte escondem o relógio.
+    """
     way = 1.0 if limit >= good else -1.0
 
     def clamp(x: float) -> float:
         return min(x, limit) if way > 0 else max(x, limit)
 
+    def inside(x: float) -> bool:
+        if state(x) == _IN:
+            return True
+        again = clamp(x + way * _PRECISION)
+        return again != x and state(again) == _IN
+
     while True:
         step = clamp(good + way * _STEP)
         if step == good:
             return good
-        if same(step):
+        seen = state(step)
+        if seen == _IN:
             good = step
             continue
-        again = clamp(step + way * _PRECISION)
-        if again != step and same(again):  # uma leitura ruim não encerra a partida
-            good = again
-            continue
+        if seen == _OTHER:
+            again = clamp(step + way * _PRECISION)
+            if again != step and state(again) == _IN:
+                good = again
+                continue
+        else:
+            later = [clamp(step + way * _STEP * k) for k in range(1, _QUIET + 1)]
+            back = next((x for x in dict.fromkeys(later) if x != step and state(x) == _IN), None)
+            if back is not None:
+                good = back
+                continue
         bad = step
         break
     while abs(bad - good) > _PRECISION:
         middle = (good + bad) / 2
-        if same(middle):
+        if inside(middle):
             good = middle
         else:
             bad = middle
