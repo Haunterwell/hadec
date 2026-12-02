@@ -23,7 +23,7 @@ Quanto melhor a qualidade, melhor a leitura: prefira 1080p.
 
 ## 3. Marque a área do killfeed
 
-A área do killfeed é marcada na própria prévia. Enquanto você não marca, aparece uma sugestão tracejada.
+A área do killfeed é marcada na própria prévia. Enquanto você não marca, aparece uma sugestão tracejada; se ela já cobre o killfeed, clique em **Usar sugestão**.
 
 1. Use a barra abaixo do quadro, ou o campo de horário ao lado dela, para ir até um momento em que o killfeed apareça.
 2. Arraste um retângulo sobre ele. Deixe caber todas as linhas, mas sem sobrar muito: uma área menor é lida mais rápido.

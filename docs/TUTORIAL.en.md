@@ -23,7 +23,7 @@ Better quality means better reading: prefer 1080p.
 
 ## 3. Mark the kill feed area
 
-The kill feed area is marked on the preview itself. Until you mark it, a dashed suggestion is shown.
+The kill feed area is marked on the preview itself. Until you mark it, a dashed suggestion is shown; if it already covers the kill feed, click **Use suggestion**.
 
 1. Use the bar below the frame, or the time field next to it, to go to a point where the kill feed is visible.
 2. Drag a rectangle over it. Fit every line, without much extra room: a smaller area is read faster.

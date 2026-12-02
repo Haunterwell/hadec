@@ -240,6 +240,9 @@ class PreviewPanel(QWidget):
         self.test_button = QPushButton(tr("region.test"))
         self.test_button.setAutoDefault(False)
         self.test_button.setEnabled(False)
+        self.use_button = QPushButton(tr("preview.use"))
+        self.use_button.setAutoDefault(False)
+        self.use_button.setToolTip(tr("preview.use_hint"))
         self.status = plain()
         self.status.setWordWrap(True)
         self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -261,6 +264,7 @@ class PreviewPanel(QWidget):
         adjust.addWidget(self.match_kind)
         adjust.addSpacing(6)
         adjust.addWidget(self.test_button)
+        adjust.addWidget(self.use_button)
         adjust.addWidget(self.status, 1)
         work = QWidget()
         page = QVBoxLayout(work)
@@ -288,6 +292,7 @@ class PreviewPanel(QWidget):
         self._options.buttonClicked.connect(lambda _: self._mode_changed())
         self.match_kind.currentIndexChanged.connect(self._kind_changed)
         self.test_button.clicked.connect(self._test)
+        self.use_button.clicked.connect(lambda: self._adopt(self.view.region()))
         self._refresh()
 
     # --- entrada ---
@@ -370,13 +375,17 @@ class PreviewPanel(QWidget):
         else:
             self.view.set_passive(None)
         self.view.set_dashed(active[3], self._split and other[3])
+        self.use_button.setVisible(active[3])
 
     def _mode_changed(self) -> None:
         self._forget_test()
         self._refresh()
 
     def _dragged(self) -> None:
-        region = self.view.region()
+        self._adopt(self.view.region())
+
+    def _adopt(self, region: Region | None) -> None:
+        """A área desenhada, ou a sugestão aceita, passa a valer."""
         self._forget_test()
         if region is None:
             return
@@ -423,8 +432,8 @@ class PreviewPanel(QWidget):
             if request == self._request:
                 self.view.set_image(image)
                 self._frame_ready = True
-                self.status.clear()
                 self.test_button.setEnabled(True)
+                self._idle_status()
 
         def failed(n) -> None:
             if request == self._request:
@@ -438,6 +447,12 @@ class PreviewPanel(QWidget):
         self.test_button.setEnabled(self._frame_ready)
         if self._info is not None and not self._frame_ready:
             self.status.setText(tr("region.loading"))
+        else:
+            self._idle_status()
+
+    def _idle_status(self) -> None:
+        """Enquanto a área é só uma sugestão, diz como marcar."""
+        self.status.setText(tr("preview.hint") if self.view.dashed() else "")
 
     def _clear(self) -> None:
         self.lines.clear()
@@ -466,11 +481,13 @@ class PreviewPanel(QWidget):
             if request != self._test_request:
                 return
             self.test_button.setEnabled(True)
-            self.status.setToolTip(" | ".join(b.text for b in boxes))
+            raw = " | ".join(b.text for b in boxes)
+            self.status.setToolTip(raw)
+            seen = "\n" + tr("preview.raw", text=raw) if raw else ""
             if on_clock:
                 mark = read_mark(boxes, kind)
                 missing = "region.no_clock" if kind == CLOCK else "region.no_code"
-                self.status.setText(tr(missing) if mark is None else mark_text(mark))
+                self.status.setText(tr(missing) + seen if mark is None else mark_text(mark))
                 return
             kinds = {"kill": tr("region.kill"), "death": tr("region.death"),
                      "objective": tr("region.objective"), "other": tr("region.other")}
@@ -481,7 +498,7 @@ class PreviewPanel(QWidget):
                     item.setForeground(QColor(style.GOOD))
                 self.lines.addItem(item)
             self._show_lines()
-            self.status.setText("" if self.lines.count() else tr("region.nothing"))
+            self.status.setText("" if self.lines.count() else tr("region.nothing") + seen)
 
         def failed(n) -> None:
             if request == self._test_request:

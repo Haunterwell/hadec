@@ -87,6 +87,10 @@ _BOTH = {
     "preview.clock": ("Relógio", "Clock"),
     "preview.span_from": ("Analisar de", "Analyze from"),
     "preview.span_to": ("até", "to"),
+    "preview.use": ("Usar sugestão", "Use suggestion"),
+    "preview.use_hint": ("Aceita o retângulo tracejado como está.",
+                         "Accepts the dashed rectangle as it is."),
+    "preview.raw": ("Texto lido: {text}", "Text read: {text}"),
     "preview.hint": ("Arraste sobre o quadro para marcar a área escolhida. Use um instante em que "
                      "ela apareça e clique em Testar.",
                      "Drag over the frame to mark the chosen area. Pick a moment when it is "

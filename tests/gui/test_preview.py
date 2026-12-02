@@ -11,6 +11,7 @@ from PySide6.QtCore import QPoint, Qt
 from hadec.gui import style, worker
 from hadec.feed import DEFAULT_IGNORED
 from hadec.frames import grab_frame
+from hadec.i18n import tr
 from hadec.gui.preview import MATCH_SUGGESTION, SUGGESTION, PreviewPanel, RegionView
 from hadec.matches import CLOCK, CODE, MatchArea
 from hadec.media import probe
@@ -376,3 +377,34 @@ def test_abandon_does_not_wait_for_a_slow_reader(qtbot, sample_video):
     assert time.monotonic() - start < 1
     go.set()
     worker.finish_all()
+
+
+def test_suggestion_can_be_used(qtbot, sample_video):
+    p = loaded(qtbot, sample_video, region=None, split=True)
+    assert p.use_button.isVisible()
+    with qtbot.waitSignal(p.region_changed) as got:
+        p.use_button.click()
+    assert got.args[0] == SUGGESTION and not p.view.dashed()
+    p.clock_option.click()
+    assert p.use_button.isVisible()
+    with qtbot.waitSignal(p.match_changed) as got:
+        p.use_button.click()
+    assert got.args[0] == MatchArea(CLOCK, MATCH_SUGGESTION) and not p.use_button.isVisible()
+
+
+def test_hint_shown_while_suggestion(qtbot, sample_video):
+    p = loaded(qtbot, sample_video, region=None)
+    assert p.status.text() == tr("preview.hint")
+    drag(qtbot, p.view, (20, 20), (300, 200))
+    assert p.status.text() != tr("preview.hint")
+
+
+def test_raw_text_shown_when_nothing_read(qtbot, sample_video):
+    p = loaded(qtbot, sample_video, TextReader("ALMAS"), split=True)
+    p.clock_option.click()
+    p.test_button.click()
+    qtbot.waitUntil(lambda: "não li um relógio" in p.status.text().casefold(), timeout=5000)
+    assert "ALMAS" in p.status.text()
+    p.killfeed_option.click()
+    p.test_button.click()
+    qtbot.waitUntil(lambda: "ALMAS" in p.status.text(), timeout=5000)
