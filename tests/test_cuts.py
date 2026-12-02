@@ -1,6 +1,9 @@
 import pytest
 
-from hadec.cuts import clip_name, free_path, joined_name, plan_cuts
+from datetime import date
+
+from hadec.cuts import (clip_name, free_dir, free_path, joined_name, match_folder, plan_cuts,
+                        whole_name)
 from hadec.models import Kill
 
 
@@ -48,3 +51,17 @@ def test_file_names(tmp_path):
     (tmp_path / "a (2).mp4").touch()
     assert free_path(p).name == "a (3).mp4"
     assert free_path(tmp_path / "b.mp4").name == "b.mp4"
+
+
+def test_match_folder_names():
+    assert match_folder(1, date(2026, 12, 2), "pt") == "Partida 1 - 02-12-2026"
+    assert match_folder(3, date(2026, 12, 2), "en") == "Match 3 - 2026-12-02"
+    assert whole_name(2, "pt") == "Partida 2 - completa.mp4"
+    assert whole_name(2, "en") == "Match 2 - full.mp4"
+
+
+def test_free_dir(tmp_path):
+    (tmp_path / "Partida 1 - 02-12-2026").mkdir()
+    (tmp_path / "Partida 1 - 02-12-2026 (2)").mkdir()
+    assert free_dir(tmp_path / "Partida 1 - 02-12-2026").name == "Partida 1 - 02-12-2026 (3)"
+    assert free_dir(tmp_path / "Partida 2 - 02-12-2026").name == "Partida 2 - 02-12-2026"

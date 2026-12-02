@@ -5,9 +5,12 @@ import subprocess
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
-from .cuts import DEFAULT_PATTERN, Cut, clip_name, free_path, joined_name, merge_cuts
+from .cuts import (DEFAULT_PATTERN, Cut, clip_name, free_dir, free_path, joined_name, match_folder,
+                   merge_cuts, whole_name)
+from .matches import Match
 from .media import NO_WINDOW, MediaError, find_tool, keyframe_at_or_before, probe
 from .models import Notice, VideoInfo
 
@@ -153,3 +156,73 @@ def _export_joined(info: VideoInfo, cuts: list[Cut], temp: Path, wanted: Path,
     target = free_path(wanted)
     out.rename(target)
     return target
+
+
+@dataclass(frozen=True)
+class MatchJob:
+    match: Match
+    cuts: list[Cut]
+
+
+def export_matches(info: VideoInfo, jobs: list[MatchJob], player: str, folder: Path, clips: bool,
+                   joined: bool, whole: bool, margin: tuple[float, float],
+                   progress: Callable[[float], None], cancelled: Callable[[], bool],
+                   pattern: str = DEFAULT_PATTERN, day: date | None = None,
+                   language: str = "pt") -> ExportReport:
+    """Exporta cada partida em uma subpasta própria, com a partida inteira se pedida."""
+    folder, day = Path(folder), day or date.today()
+    if not folder.is_dir():
+        raise MediaError(f"A pasta de saída não existe: {folder}", "no_folder", folder=str(folder))
+    spans = [_whole_span(info, j.match, margin) for j in jobs]
+    needed = sum(_needed_bytes(info, j.cuts, clips, joined) for j in jobs)
+    if whole:
+        rate = info.path.stat().st_size / max(info.duration, 0.001)
+        needed += rate * sum(e - s + 3 for s, e in spans) * 1.1
+    if shutil.disk_usage(folder)[2] < needed:
+        raise MediaError("Espaço em disco insuficiente na pasta de saída", "disk_space")
+
+    report, share = ExportReport(), 1 / max(1, len(jobs))
+    for n, (job, (start, end)) in enumerate(zip(jobs, spans)):
+        if cancelled():
+            return report
+        number = job.match.number
+        try:
+            target = free_dir(folder / match_folder(number, day, language))
+            target.mkdir()
+        except OSError as e:
+            report.failures.append((match_folder(number, day, language), _notice(e)))
+            continue
+        units = (1 if clips or joined else 0) + (1 if whole else 0)
+        part = share / max(1, units)
+        if clips or joined:
+            got = export(info, job.cuts, player, target, clips, joined,
+                         lambda p, n=n: progress(n * share + p * part), cancelled, pattern)
+            report.files += got.files
+            report.failures += got.failures
+            report.warnings += [w for w in got.warnings if w not in report.warnings]
+        if whole and not cancelled():
+            title = whole_name(number, language)
+            try:
+                report.files.append(_export_whole(info, start, end, target / title))
+            except (MediaError, OSError) as e:
+                report.failures.append((title, _notice(e)))
+        progress((n + 1) * share)
+    if not jobs:
+        progress(1.0)
+    return report
+
+
+def _whole_span(info: VideoInfo, match: Match, margin: tuple[float, float]) -> tuple[float, float]:
+    end = min(info.duration, match.end + margin[1])
+    return real_start(info, Cut(max(0.0, match.start - margin[0]), end, ())), end
+
+
+def _export_whole(info: VideoInfo, start: float, end: float, wanted: Path) -> Path:
+    with tempfile.TemporaryDirectory(prefix=".hadec-", dir=wanted.parent,
+                                     ignore_cleanup_errors=True) as name:
+        part = Path(name) / "partida.mp4"
+        _copy(info, start, end, part)
+        _check(info, part, end - start)
+        target = free_path(wanted)
+        part.rename(target)
+        return target

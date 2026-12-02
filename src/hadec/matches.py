@@ -4,7 +4,9 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from .models import Region, TextBox
+from .frames import cut_out, grab_frame
+from .media import MediaError
+from .models import Region, TextBox, VideoInfo
 
 CLOCK = "clock"
 CODE = "code"
@@ -179,3 +181,16 @@ def _edge(good: float, limit: float, same: Callable[[float], bool]) -> float:
         else:
             bad = middle
     return good
+
+
+def video_look(info: VideoInfo, area: MatchArea, reader) -> Callable[[float], Mark | None]:
+    """Lê a área da partida em um quadro do vídeo; quadro que não abre conta como sem leitura."""
+    def look(t: float) -> Mark | None:
+        if t > info.duration:
+            return None
+        try:
+            image = grab_frame(info, t)
+        except MediaError:
+            return None
+        return read_mark(reader.read(cut_out(image, area.region, info)), area.kind)
+    return look

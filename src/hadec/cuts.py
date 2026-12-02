@@ -3,6 +3,7 @@
 import re
 import string
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 from .models import Kill
@@ -78,5 +79,23 @@ def free_path(path: Path) -> Path:
     candidate, n = path, 2
     while candidate.exists():
         candidate = path.with_name(f"{path.stem} ({n}){path.suffix}")
+        n += 1
+    return candidate
+
+
+def match_folder(number: int, day: date, language: str) -> str:
+    if language == "en":
+        return f"Match {number} - {day:%Y-%m-%d}"
+    return f"Partida {number} - {day:%d-%m-%Y}"
+
+
+def whole_name(number: int, language: str) -> str:
+    return f"Match {number} - full.mp4" if language == "en" else f"Partida {number} - completa.mp4"
+
+
+def free_dir(path: Path) -> Path:
+    candidate, n = path, 2
+    while candidate.exists():
+        candidate = path.with_name(f"{path.name} ({n})")
         n += 1
     return candidate

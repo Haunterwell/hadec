@@ -5,7 +5,10 @@ import pytest
 
 from hadec import export as mod
 from hadec.cuts import Cut
-from hadec.export import export, real_start
+from datetime import date
+
+from hadec.export import MatchJob, export, export_matches, real_start
+from hadec.matches import Match
 from hadec.media import MediaError, ffprobe_json, find_tool, probe
 from hadec.models import Kill
 
@@ -152,3 +155,61 @@ def test_not_16_9_warns(sample_video, tmp_path):
 def test_truncated_output_is_a_failure(sample_video, tmp_path):
     r = go(sample_video(), [cut(28, 45)], tmp_path / "o")
     assert r.files == [] and len(r.failures) == 1
+
+
+def _kill(t):
+    return Kill(t, "ALECRIM", "MUSO", True, 3, 100.0)
+
+
+def _jobs():
+    return [MatchJob(Match(1, 2, 12, (0,)), [Cut(4, 8, (_kill(6),))]),
+            MatchJob(Match(2, 16, 28, (1, 2)), [Cut(18, 22, (_kill(20),)), Cut(24, 27, (_kill(25),))])]
+
+
+def test_export_matches_makes_one_folder_per_match(sample_video, tmp_path):
+    info = probe(sample_video())
+    out = tmp_path / "out"
+    out.mkdir()
+    seen = []
+    r = export_matches(info, _jobs(), "ALECRIM", out, True, True, True, (1, 1), seen.append,
+                       lambda: False, day=date(2026, 12, 2))
+    assert not r.failures
+    one, two = out / "Partida 1 - 02-12-2026", out / "Partida 2 - 02-12-2026"
+    assert sorted(p.name for p in one.iterdir()) == [
+        "ALECRIM_01_00h00m06s_MUSO.mp4", "ALECRIM_todas.mp4", "Partida 1 - completa.mp4"]
+    assert sorted(p.name for p in two.iterdir()) == [
+        "ALECRIM_01_00h00m20s_MUSO.mp4", "ALECRIM_02_00h00m25s_MUSO.mp4", "ALECRIM_todas.mp4",
+        "Partida 2 - completa.mp4"]
+    # começa no quadro-chave antes de 2 - 1 = 1 s (0 s) e vai até 12 + 1 s
+    assert 12.9 <= probe(one / "Partida 1 - completa.mp4").duration <= 13.3
+    assert len(r.files) == 7
+    assert seen == sorted(seen) and seen[-1] == 1.0
+
+
+def test_export_matches_never_reuses_an_existing_folder(sample_video, tmp_path):
+    info = probe(sample_video())
+    old = tmp_path / "Partida 1 - 02-12-2026"
+    old.mkdir()
+    (old / "ALECRIM_01_00h00m06s_MUSO.mp4").write_bytes(b"antigo")
+    export_matches(info, _jobs()[:1], "ALECRIM", tmp_path, True, False, False, (0, 0),
+                   lambda p: None, lambda: False, day=date(2026, 12, 2), language="pt")
+    assert (old / "ALECRIM_01_00h00m06s_MUSO.mp4").read_bytes() == b"antigo"
+    assert (tmp_path / "Partida 1 - 02-12-2026 (2)" / "ALECRIM_01_00h00m06s_MUSO.mp4").is_file()
+
+
+def test_export_matches_english_names(sample_video, tmp_path):
+    info = probe(sample_video())
+    r = export_matches(info, _jobs()[:1], "ALECRIM", tmp_path, False, False, True, (0, 0),
+                       lambda p: None, lambda: False, day=date(2026, 12, 2), language="en")
+    assert [p.relative_to(tmp_path).as_posix() for p in r.files] == [
+        "Match 1 - 2026-12-02/Match 1 - full.mp4"]
+
+
+def test_export_matches_cancel_stops_before_next_match(sample_video, tmp_path):
+    info = probe(sample_video())
+    stop = []
+    export_matches(info, _jobs(), "ALECRIM", tmp_path, True, False, False, (0, 0),
+                   lambda p: stop.append(1) if p >= 0.5 else None, lambda: bool(stop),
+                   day=date(2026, 12, 2))
+    assert (tmp_path / "Partida 1 - 02-12-2026").is_dir()
+    assert not (tmp_path / "Partida 2 - 02-12-2026").exists()

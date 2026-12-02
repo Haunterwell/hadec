@@ -1,7 +1,9 @@
 import pytest
 
-from hadec.matches import CLOCK, CODE, find_matches, parse_clock, parse_code, read_mark, same_code
-from hadec.models import TextBox
+from hadec.matches import (CLOCK, CODE, MatchArea, find_matches, parse_clock, parse_code, read_mark,
+                           same_code, video_look)
+from hadec.media import probe
+from hadec.models import Region, TextBox
 
 
 @pytest.mark.parametrize("text, seconds", [
@@ -127,3 +129,27 @@ def test_code_groups_by_code_with_one_wrong_digit():
 def test_cancel_returns_empty():
     look = fake_clock((100, 1900))
     assert find_matches([500], look, CLOCK, 3000, cancelled=lambda: True) == []
+
+
+def test_video_look_reads_the_marked_area(sample_video):
+    info = probe(sample_video())
+    seen = []
+
+    class Reader:
+        def read(self, image):
+            seen.append(image.shape)
+            return [TextBox("15:17", 0, 0, 1, 1, 0.9)]
+
+    look = video_look(info, MatchArea(CLOCK, Region(0.4, 0, 0.2, 0.1)), Reader())
+    assert look(5.0) == 917
+    assert seen == [(72, 256, 3)]
+
+
+def test_video_look_past_the_end_is_no_mark(sample_video):
+    info = probe(sample_video())
+
+    class Reader:
+        def read(self, image):
+            return [TextBox("15:17", 0, 0, 1, 1, 0.9)]
+
+    assert video_look(info, MatchArea(CLOCK, Region(0, 0, 1, 1)), Reader())(500.0) is None
