@@ -82,6 +82,17 @@ def player_kill(line: FeedLine, names: list[str], tolerance: float,
     return score
 
 
+def which_player(line: FeedLine, players: list[list[str]], tolerance: float,
+                 ignored: list[str]) -> tuple[int, float] | None:
+    """O jogador cujo nome mais se parece com o de quem matou; no empate, o primeiro."""
+    best: tuple[int, float] | None = None
+    for i, names in enumerate(players):
+        score = player_kill(line, names, tolerance, ignored)
+        if score is not None and (best is None or score > best[1]):
+            best = (i, score)
+    return best
+
+
 def classify(line: FeedLine, names: list[str], tolerance: float, ignored: list[str]) -> str:
     """Como a linha é entendida: kill, death, objective ou other."""
     if player_kill(line, names, tolerance, ignored) is not None:

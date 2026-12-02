@@ -39,3 +39,10 @@ def test_window():
     a = [("F", "MUSO", 100)]
     assert len(run((10, a), (19.9, a))) == 1
     assert len(run((10, a), (20.5, a))) == 2
+
+
+def test_same_target_two_players():
+    t = Tracker()
+    t.add(10, [("ALECRIM", "NUVEM", 99, "ALECRIM"), ("MUSO", "NUVEM", 99, "MUSO")])
+    t.add(10.5, [("ALECRIM", "NUVEM", 99, "ALECRIM"), ("MUSO", "NUVEM", 99, "MUSO")])
+    assert sorted((k.player, k.frames) for k in t.kills()) == [("ALECRIM", 2), ("MUSO", 2)]

@@ -81,3 +81,22 @@ def test_structures_and_events_are_not_kills(target):
 def test_player_names_still_count(target):
     line = FeedLine("ALECRIM", target, 0)
     assert player_kill(line, ["ALECRIM"], 80, DEFAULT_IGNORED)
+
+
+def test_best_player_wins():
+    from hadec.feed import which_player
+    line = FeedLine("ALECRIN", "MUSO", 0)
+    assert which_player(line, [["ALECRIM"], ["ALECRIN"]], 80, [])[0] == 1
+    assert which_player(FeedLine("ZZZ", "MUSO", 0), [["ALECRIM"]], 80, []) is None
+
+
+def test_tie_goes_to_first():
+    from hadec.feed import which_player
+    got = which_player(FeedLine("PAPAIA", "X", 0), [["PAPAIA"], ["PAPAIA2", "PAPAIA"]], 80, [])
+    assert got[0] == 0
+
+
+def test_objective_is_not_a_player_kill():
+    from hadec.feed import which_player
+    assert which_player(FeedLine("ALECRIM", "BOLSA DE ALMAS", 0), [["ALECRIM"]], 80,
+                        list(DEFAULT_IGNORED)) is None

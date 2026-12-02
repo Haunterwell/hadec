@@ -58,8 +58,11 @@ def parse(data: dict) -> tuple[VideoInfo, Options, Result]:
     start, end = number(0, 1e6)(o["start"]), number(0, 1e6)(o["end"])
     if not names or not all(n.strip() for n in names) or start >= end or start >= video.duration:
         raise ValueError
+    players = [texts(p) for p in o.get("players", [])]
+    if not all(p and all(n.strip() for n in p) for p in players):
+        raise ValueError
     options = Options(names, region(o["region"]), start, end, number(0.001, 60)(o["fps"]),
-                      number(0, 100)(o["tolerance"]), texts(o["ignored"]))
+                      number(0, 100)(o["tolerance"]), texts(o["ignored"]), players)
     r = data["result"]
     result = Result([parse_kill(k, video) for k in r["kills"]], boolean(r["completed"]),
                     [_notice(w) for w in r["warnings"]], texts(r["common_names"]))
@@ -68,7 +71,8 @@ def parse(data: dict) -> tuple[VideoInfo, Options, Result]:
 
 def parse_kill(k: dict, video: VideoInfo) -> Kill:
     return Kill(number(0, video.duration + 1)(k["time"]), text(k["killer"]), text(k["target"]),
-                boolean(k["confirmed"]), whole(0)(k["frames"]), number(0, 100.001)(k["score"]))
+                boolean(k["confirmed"]), whole(0)(k["frames"]), number(0, 100.001)(k["score"]),
+                text(k.get("player", "")))
 
 
 def _notice(w) -> Notice:

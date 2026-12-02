@@ -3,11 +3,11 @@
 from collections import Counter, deque
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from .feed import FeedLine, group_lines, player_kill
+from .feed import FeedLine, group_lines, which_player
 from .frames import changed, iter_crops, iter_keyframes
 from .media import MediaError, keyframe_gap
 from .models import Kill, Notice, Region, VideoInfo
@@ -29,6 +29,11 @@ class Options:
     fps: float
     tolerance: float
     ignored: list[str]
+    players: list[list[str]] = field(default_factory=list)  # vazio: um jogador só, `names`
+
+    def groups(self) -> list[list[str]]:
+        """Os nomes de cada jogador procurado."""
+        return self.players or [self.names]
 
 
 @dataclass(frozen=True)
@@ -59,14 +64,17 @@ def default_source(info: VideoInfo, options: Options) -> Iterator[tuple[float, n
                          "truncated", name=info.path.name)
 
 
-def _player_lines(lines: list[FeedLine], options: Options) -> list[tuple[str, str, float]]:
+def _player_lines(lines: list[FeedLine], options: Options) -> list[tuple[str, str, float, str]]:
+    """As linhas de kill de algum jogador procurado: matador, alvo, nota e jogador."""
     seen = []
+    groups = options.groups()
     for line in lines:
-        score = player_kill(line, options.names, options.tolerance, options.ignored)
-        if score is not None:
+        found = which_player(line, groups, options.tolerance, options.ignored)
+        if found is not None:
+            index, score = found
             if not any(c.isalpha() for c in line.target):
                 score = min(score, STRONG - 1)  # alvo ilegível nunca é confirmado
-            seen.append((line.killer, line.target, score))
+            seen.append((line.killer, line.target, score, groups[index][0]))
     return seen
 
 
@@ -85,7 +93,8 @@ def _refine(info: VideoInfo, options: Options, reader, kill: Kill, before: float
         crops = iter_crops(info, options.region, before, kill.time, REFINE_FPS)
         for time, image in crops:
             lines = _player_lines(group_lines(reader.read(image)), options)
-            if any(is_this(target) for _, target, _ in lines):
+            if any(is_this(target) for _, target, _, player in lines
+                   if player == kill.player):
                 return replace(kill, time=time)
     except Exception:  # sem o ajuste, vale o horário da amostra
         pass
@@ -172,8 +181,8 @@ def analyze(info: VideoInfo, options: Options, reader, progress: Callable[[float
             before = max((t for t in times if t < kill.time), default=None)
             if before is None or cancelled():
                 return kill
-            others = [k.target for k in kills
-                      if k is not kill and abs(k.time - kill.time) <= NEARBY]
+            others = [k.target for k in kills if k is not kill and k.player == kill.player
+                      and abs(k.time - kill.time) <= NEARBY]
             return _refine(info, options, reader, kill, before, others)
 
         with ThreadPoolExecutor(workers) as pool:

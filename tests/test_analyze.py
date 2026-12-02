@@ -151,3 +151,45 @@ def test_project_saved_with_the_old_decoding_choice(tmp_path):
     data["options"]["decode"] = "gpu"
     p.write_text(json.dumps(data), encoding="utf-8")
     assert load_project(p) == (INFO, options(), r)
+
+
+TEAM = {100: [("ALECRIM", "NUVEM")], 150: [("ALECR1M", "NUVEM"), ("MUSO", "PEDRA")],
+        200: [("PAPAIA", "X")]}
+
+
+def test_analyze_championship():
+    opts = options(names=["ALECRIM", "MUSO"], players=[["ALECRIM", "ALECR1M"], ["MUSO"]])
+    r = run([(5, image(100)), (5.5, image(100)), (9, image(150)), (9.5, image(150)),
+             (30, image(200))], FakeReader(TEAM), opts)
+    assert [(k.player, k.target) for k in r.kills] == [("ALECRIM", "NUVEM"), ("MUSO", "PEDRA")]
+
+
+def test_normal_mode_sets_player():
+    r = run([(0, image(100)), (2, image(100))])
+    assert [k.player for k in r.kills] == ["ALECRIM"]
+
+
+def test_groups():
+    assert options().groups() == [["ALECRIM"]]
+    assert options(players=[["A", "B"], ["C"]]).groups() == [["A", "B"], ["C"]]
+
+
+def test_championship_project_roundtrip(tmp_path):
+    opts = options(names=["ALECRIM", "MUSO"], players=[["ALECRIM", "ALECR1M"], ["MUSO"]])
+    r = run([(5, image(100)), (5.5, image(100)), (9, image(150)), (9.5, image(150))],
+            FakeReader(TEAM), opts)
+    p = tmp_path / "c.json"
+    save_project(p, INFO, opts, r)
+    assert load_project(p) == (INFO, opts, r)
+
+
+def test_old_project_loads(tmp_path):
+    r, p = run([(0, image(100)), (2, image(100))]), tmp_path / "a.json"
+    save_project(p, INFO, options(), r)
+    data = json.loads(p.read_text(encoding="utf-8"))
+    del data["options"]["players"]
+    for k in data["result"]["kills"]:
+        del k["player"]
+    p.write_text(json.dumps(data), encoding="utf-8")
+    _, opts, result = load_project(p)
+    assert opts.players == [] and [k.player for k in result.kills] == [""]

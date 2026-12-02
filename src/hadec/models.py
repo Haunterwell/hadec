@@ -53,3 +53,4 @@ class Kill:
     confirmed: bool
     frames: int
     score: float
+    player: str = ""  # vazio só em análises antigas

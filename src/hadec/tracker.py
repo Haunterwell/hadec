@@ -18,6 +18,7 @@ class _Track:
     last: float
     score: float
     targets: Counter = field(default_factory=Counter)
+    player: str = ""
 
     @property
     def target(self) -> str:
@@ -29,11 +30,14 @@ class Tracker:
         self._tracks: list[_Track] = []
         self._previous = float("-inf")
 
-    def add(self, time: float, seen: list[tuple[str, str, float]]) -> None:
+    def add(self, time: float, seen: list[tuple]) -> None:
+        """`seen`: (matador, alvo, nota) ou (matador, alvo, nota, jogador)."""
+        seen = [(*s, "")[:4] for s in seen]
         pairs = sorted(
             ((similarity(target, t.target), i, j)
-             for i, (_, target, _) in enumerate(seen)
-             for j, t in enumerate(self._tracks) if time - t.last <= WINDOW),
+             for i, (_, target, _, player) in enumerate(seen)
+             for j, t in enumerate(self._tracks)
+             if time - t.last <= WINDOW and t.player == player),
             key=lambda p: -p[0],
         )
         lines: set[int] = set()
@@ -47,9 +51,10 @@ class Tracker:
             track.last = time
             track.score = max(track.score, seen[i][2])
             track.targets[seen[i][1]] += 1
-        for i, (killer, target, score) in enumerate(seen):
+        for i, (killer, target, score, player) in enumerate(seen):
             if i not in lines:
-                self._tracks.append(_Track(killer, time, time, score, Counter({target: 1})))
+                self._tracks.append(_Track(killer, time, time, score, Counter({target: 1}),
+                                           player))
         self._previous = time
 
     def _same(self, track: _Track, value: float, time: float) -> bool:
@@ -62,5 +67,5 @@ class Tracker:
         for t in self._tracks:
             frames = t.targets.total()
             result.append(Kill(t.first, t.killer, t.target, frames >= 2 and t.score >= STRONG,
-                               frames, t.score))
+                               frames, t.score, t.player))
         return sorted(result, key=lambda k: k.time)
