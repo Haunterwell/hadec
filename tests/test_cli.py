@@ -1,4 +1,5 @@
 import subprocess
+from datetime import date
 from pathlib import Path
 
 import cv2
@@ -141,3 +142,48 @@ def test_frame_command(tmp_path, capsys):
     assert main(["test-frame", str(video), "--at", "12", "--region", "0,0.15,0.3,0.2",
                  "--name", "ALECRIM"]) == 0
     assert "ALECRIM -> MUSO: kill" in capsys.readouterr().out
+
+
+def _fake_matches(monkeypatch):
+    def look(t):  # vídeo de 30 s: códigos, porque o relógio pede partidas longas
+        if t <= 12:
+            return "1977254"
+        return "1980001" if t >= 14 else None
+    monkeypatch.setattr("hadec.cli._match_reader", lambda: None)
+    monkeypatch.setattr("hadec.cli.video_look", lambda info, area, reader: look)
+
+
+def test_export_split_by_match(project, monkeypatch):
+    _fake_matches(monkeypatch)
+    path, out = project([kill(5.0), kill(20.0)])
+    assert main(["export", str(path), "--out", str(out), "--before", "2", "--after", "1",
+                 "--yes", "all", "--partidas", "codigo", "--area-partida", "0.8,0.9,0.2,0.1",
+                 "--partida-inteira"]) == 0
+    day = date.today().strftime("%d-%m-%Y")
+    one, two = out / f"Partida 1 - {day}", out / f"Partida 2 - {day}"
+    assert sorted(p.name for p in one.iterdir()) == [
+        "ALECRIM_01_00h00m05s_MUSO.mp4", "Partida 1 - completa.mp4"]
+    assert sorted(p.name for p in two.iterdir()) == [
+        "ALECRIM_01_00h00m20s_MUSO.mp4", "Partida 2 - completa.mp4"]
+
+
+def test_export_split_without_matches_warns(project, monkeypatch, capsys):
+    monkeypatch.setattr("hadec.cli._match_reader", lambda: None)
+    monkeypatch.setattr("hadec.cli.video_look", lambda info, area, reader: lambda t: None)
+    path, out = project([kill(5.0)])
+    assert main(["export", str(path), "--out", str(out), "--yes", "all",
+                 "--partidas", "codigo", "--area-partida", "0.8,0.9,0.2,0.1"]) == 0
+    assert "Não achei o relógio" in capsys.readouterr().err
+    assert [p.name for p in out.iterdir()] == ["ALECRIM_01_00h00m05s_MUSO.mp4"]
+
+
+def test_split_needs_an_area(project, capsys):
+    path, out = project([kill(5.0)])
+    with pytest.raises(SystemExit):
+        main(["export", str(path), "--out", str(out), "--yes", "all", "--partidas", "relogio"])
+
+
+def test_whole_match_needs_split(project, capsys):
+    path, out = project([kill(5.0)])
+    with pytest.raises(SystemExit):
+        main(["export", str(path), "--out", str(out), "--yes", "all", "--partida-inteira"])

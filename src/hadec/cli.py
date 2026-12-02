@@ -8,10 +8,11 @@ from pathlib import Path
 
 from .analyze import Options, Result, analyze
 from .cuts import plan_cuts
-from .export import export
+from .export import MatchJob, export, export_matches
 from .feed import DEFAULT_IGNORED, group_lines, player_kill
 from .frames import iter_crops
 from .i18n import summary_text
+from .matches import CLOCK, CODE, MatchArea, find_matches, video_look
 from .media import MediaError, probe
 from .models import Kill, Region
 from .names import DEFAULT_TOLERANCE
@@ -24,6 +25,13 @@ def summary(player: str, kills: list[Kill], clips: int, completed: bool) -> str:
 
 def _clock(t: float) -> str:
     return f"{int(t) // 3600:02}:{int(t) // 60 % 60:02}:{t % 60:04.1f}"
+
+
+def _check_export(p: argparse.ArgumentParser, a: argparse.Namespace) -> None:
+    if a.partidas and a.area_partida is None:
+        p.error("--partidas precisa de --area-partida")
+    if a.partida_inteira and not a.partidas:
+        p.error("--partida-inteira precisa de --partidas")
 
 
 def _region(text: str) -> Region:
@@ -132,8 +140,14 @@ def _export(a: argparse.Namespace) -> int:
     if not kills:
         print("Nada foi cortado.")
         return 0
-    report = export(info, cuts_for(kills), player, a.out, a.mode in ("clips", "both"),
-                    a.mode in ("joined", "both"), lambda p: None, lambda: False)
+    clips, joined = a.mode in ("clips", "both"), a.mode in ("joined", "both")
+    jobs = _match_jobs(a, info, kills, cuts_for) if a.partidas else []
+    if jobs:
+        report = export_matches(info, jobs, player, a.out, clips, joined, a.partida_inteira,
+                                (a.before, a.after), lambda p: None, lambda: False)
+    else:
+        report = export(info, cuts_for(kills), player, a.out, clips, joined, lambda p: None,
+                        lambda: False)
     for w in report.warnings:
         print(f"Aviso: {w}", file=sys.stderr)
     for name, reason in report.failures:
@@ -141,6 +155,21 @@ def _export(a: argparse.Namespace) -> int:
     for f in report.files:
         print(f)
     return 1 if report.failures else 0
+
+
+def _match_reader():
+    from .ocr import Reader
+
+    return Reader()
+
+
+def _match_jobs(a: argparse.Namespace, info, kills: list[Kill], cuts_for) -> list[MatchJob]:
+    area = MatchArea(CLOCK if a.partidas == "relogio" else CODE, a.area_partida)
+    look = video_look(info, area, _match_reader())
+    matches = find_matches([k.time for k in kills], look, area.kind, info.duration)
+    if not matches:
+        print("Aviso: Não achei o relógio; os clipes ficaram direto na pasta.", file=sys.stderr)
+    return [MatchJob(m, cuts_for([kills[i] for i in m.members])) for m in matches]
 
 
 def _test_frame(a: argparse.Namespace) -> int:
@@ -193,7 +222,10 @@ def _parser() -> argparse.ArgumentParser:
     q.add_argument("--no-merge", action="store_true")
     q.add_argument("--mode", choices=["clips", "joined", "both"], default="clips")
     q.add_argument("--yes", choices=["all", "confirmed"])
-    q.set_defaults(run=_export)
+    q.add_argument("--partidas", choices=["relogio", "codigo"])
+    q.add_argument("--area-partida", type=_region)
+    q.add_argument("--partida-inteira", action="store_true")
+    q.set_defaults(run=_export, check=_check_export)
     return p
 
 
@@ -201,7 +233,10 @@ def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    a = _parser().parse_args(argv)
+    parser = _parser()
+    a = parser.parse_args(argv)
+    if hasattr(a, "check"):
+        a.check(parser, a)
     try:
         return a.run(a)
     except (MediaError, ValueError, OSError) as e:
