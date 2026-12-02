@@ -1,6 +1,7 @@
 """Estado de uma análise: o que falta preencher, quais kills cortar e onde salvar."""
 
 import hashlib
+import unicodedata
 import json
 import tempfile
 from collections.abc import Callable
@@ -9,13 +10,13 @@ from pathlib import Path
 
 from .analyze import Options, Result
 from .checks import BAD, boolean, number, optional, region, text, texts
-from .cuts import MAX_SECONDS, Cut, plan_cuts, safe_name
+from .cuts import MAX_SECONDS, Cut, plan_cuts, plan_player_cuts, player_folder, safe_name
 from .export import MatchJob
 from .matches import Mark, MatchArea, find_matches
 from .media import MediaError
 from .models import Kill, Region, VideoInfo
 from .project import dump, parse, parse_kill
-from .settings import Profile, Settings, data_folder, match_area, write_json
+from .settings import Profile, Settings, data_folder, match_area, players, write_json
 
 VERSION = 1
 _KIND = "hadec-session"
@@ -44,7 +45,28 @@ def _fields(p: dict) -> Profile:
     return Profile("", text(p["nickname"]), texts(p["aliases"]), number(0, 100)(p["tolerance"]),
                    optional(region)(p["region"]), number(0, MAX_SECONDS)(p["before"]),
                    number(0, MAX_SECONDS)(p["after"]), boolean(p.get("split", False)),
-                   optional(match_area)(p.get("match_area")))
+                   optional(match_area)(p.get("match_area")),
+                   boolean(p.get("championship", False)), players(p.get("players", [])))
+
+
+def parse_players(text: str) -> list[list[str]]:
+    """Um jogador por linha; outros nomes do mesmo jogador depois de vírgula."""
+    found = []
+    for line in text.splitlines():
+        names = [n.strip() for n in line.split(",") if n.strip()]
+        if names:
+            found.append(names)
+    return found
+
+
+def players_text(found: list[list[str]]) -> str:
+    return "\n".join(", ".join(names) for names in found)
+
+
+def _plain(name: str) -> str:
+    """Para comparar nomes sem maiúsculas nem acentos."""
+    decomposed = unicodedata.normalize("NFKD", name.strip().casefold())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
 
 
 def _item(i: dict, video: VideoInfo) -> Item:
@@ -64,6 +86,8 @@ class Session:
         self.region: Region | None = None
         self.split = False
         self.match_area: MatchArea | None = None
+        self.championship = False
+        self.players: list[list[str]] = []
         self.tolerance = settings.tolerance
         self.before = settings.before
         self.after = settings.after
@@ -83,6 +107,7 @@ class Session:
         self.nickname, self.aliases, self.tolerance = p.nickname, list(p.aliases), p.tolerance
         self.region = p.region
         self.split, self.match_area = p.split, p.match_area
+        self.championship, self.players = p.championship, [list(n) for n in p.players]
         self.set_seconds(p.before, p.after)
 
     def set_seconds(self, before: float, after: float) -> None:
@@ -94,7 +119,8 @@ class Session:
 
     def to_profile(self, name: str) -> Profile:
         return Profile(name, self.nickname, list(self.aliases), self.tolerance, self.region,
-                       self.before, self.after, self.split, self.match_area)
+                       self.before, self.after, self.split, self.match_area, self.championship,
+                       [list(n) for n in self.players])
 
     def video_missing(self) -> bool:
         return self.video is None or not self.video.path.is_file()
@@ -106,7 +132,12 @@ class Session:
             found.append("no_video")
         elif not 0 <= self.start < self.end <= self.video.duration + 0.5:
             found.append("bad_range")
-        if not self.nickname.strip():
+        if self.championship:
+            if not self.players:
+                found.append("no_players")
+            elif self._repeated_players():
+                found.append("duplicate_player")
+        elif not self.nickname.strip():
             found.append("no_nickname")
         if self.region is None:
             found.append("no_region")
@@ -119,16 +150,27 @@ class Session:
             found.append("output_not_writable")
         return found
 
+    def _repeated_players(self) -> bool:
+        names = [_plain(n) for p in self.players for n in p]
+        folders = [player_folder(p[0]).casefold() for p in self.players]
+        return len(set(names)) < len(names) or len(set(folders)) < len(folders)
+
     def _can_write(self, output: Path, quick: bool) -> bool:
         if not (quick and self._writable and self._writable[0] == output):
             self._writable = output, can_write(output)
         return self._writable[1]
 
     def options(self) -> Options:
-        names = list(dict.fromkeys(n.strip() for n in [self.nickname, *self.aliases] if n.strip()))
         s = self.settings
+        if self.championship:
+            groups = [list(p) for p in self.players]
+            names = [p[0] for p in groups]
+        else:
+            groups = []
+            names = list(dict.fromkeys(n.strip() for n in [self.nickname, *self.aliases]
+                                       if n.strip()))
         return Options(names, self.region, self.start, min(self.end, self.video.duration), s.fps,
-                       self.tolerance, list(s.ignored))
+                       self.tolerance, list(s.ignored), groups)
 
     # --- resultado ---
 
@@ -151,9 +193,10 @@ class Session:
         return any(i.manual or i.own_before or i.own_after or i.selected != i.kill.confirmed
                    for i in self.items)
 
-    def add_manual(self, time: float) -> Item:
+    def add_manual(self, time: float, player: str | None = None) -> Item:
         time = min(max(0.0, time), self.video.duration)
-        item = Item(Kill(time, self.player, "", True, 0, 100.0), self.before, self.after, True, True)
+        who = player or self.player
+        item = Item(Kill(time, who, "", True, 0, 100.0, who), self.before, self.after, True, True)
         self.items.append(item)
         self.items.sort(key=lambda i: i.kill.time)
         return item
@@ -174,14 +217,28 @@ class Session:
         return plan_cuts([(i.kill, i.before, i.after) for i in items], self.video.duration,
                          self.settings.merge)
 
+    def by_player(self) -> bool:
+        """A análise feita foi de Campeonato? Depois de analisar, vale o que foi salvo."""
+        return bool(self.analyzed and self.analyzed.players)
+
+    def player_cuts(self, items: list[Item]) -> dict[str, list[Cut]]:
+        return plan_player_cuts([(i.kill, i.before, i.after) for i in items], self.video.duration)
+
     def match_jobs(self, items: list[Item], look: Callable[[float], Mark | None], kind: str,
                    cancelled: Callable[[], bool]) -> list[MatchJob]:
         """Separa as kills por partida; os cortes são planejados dentro de cada uma."""
         matches = find_matches([i.kill.time for i in items], look, kind, self.video.duration,
                                cancelled)
-        return [MatchJob(m, self.cuts([items[i] for i in m.members])) for m in matches]
+        jobs = []
+        for m in matches:
+            members = [items[i] for i in m.members]
+            by = self.player_cuts(members) if self.by_player() else None
+            jobs.append(MatchJob(m, self.cuts(members), by))
+        return jobs
 
     def clip_count(self, which: str) -> int:
+        if self.by_player():
+            return sum(len(c) for c in self.player_cuts(self.select(which)).values())
         return len(self.cuts(self.select(which)))
 
     def output_folder(self) -> Path:

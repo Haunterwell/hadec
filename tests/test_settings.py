@@ -175,3 +175,22 @@ def test_bad_match_area_kind_is_dropped(tmp_path):
 
 def test_whole_match_is_off_by_default():
     assert Settings.defaults().whole_match is False
+
+
+def test_profile_championship_roundtrip(tmp_path):
+    p = tmp_path / "s.json"
+    copa = replace(PROFILE, name="Copa", championship=True, players=[["ALECRIM", "A1"], ["MUSO"]])
+    s = replace(Settings.defaults(), profiles=[copa])
+    save(p, s)
+    assert load(p)[0].profiles == [copa]
+
+
+def test_old_profile_has_no_championship(tmp_path):
+    p = tmp_path / "s.json"
+    save(p, replace(Settings.defaults(), profiles=[PROFILE]))
+    data = json.loads(p.read_text(encoding="utf-8"))
+    for prof in data["profiles"]:
+        prof.pop("championship", None), prof.pop("players", None)
+    p.write_text(json.dumps(data), encoding="utf-8")
+    got = load(p)[0].profiles[0]
+    assert (got.championship, got.players) == (False, [])

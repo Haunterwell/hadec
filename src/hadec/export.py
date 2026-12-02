@@ -163,6 +163,7 @@ def _export_joined(info: VideoInfo, cuts: list[Cut], temp: Path, wanted: Path,
 class MatchJob:
     match: Match
     cuts: list[Cut]
+    players: dict[str, list[Cut]] | None = None  # Campeonato: cortes por jogador
 
 
 def export_matches(info: VideoInfo, jobs: list[MatchJob], player: str, folder: Path, clips: bool,

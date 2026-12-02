@@ -8,6 +8,8 @@ _BOTH = {
     "problem.no_video": ("Escolha um vídeo", "Choose a video"),
     "problem.no_nickname": ("Informe o nickname", "Enter the nickname"),
     "problem.no_region": ("Marque a área do killfeed", "Mark the kill feed area"),
+    "problem.no_players": ("Coloque pelo menos um jogador", "Add at least one player"),
+    "problem.duplicate_player": ("Há jogadores repetidos na lista", "The list has repeated players"),
     "problem.no_match_area": ("Marque o relógio da partida ou desligue Separar por partida",
                               "Mark the match clock or turn off Split by match"),
     "problem.no_output": ("Escolha uma pasta de saída que exista", "Choose an existing output folder"),

@@ -33,6 +33,8 @@ class Profile:
     after: float
     split: bool = False
     match_area: MatchArea | None = None
+    championship: bool = False
+    players: list[list[str]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -101,7 +103,18 @@ def _profile(v) -> Profile:
         raise ValueError
     return Profile(v["name"], text(v["nickname"]), texts(v["aliases"]), _tolerance(v["tolerance"]),
                    optional(region)(v["region"]), seconds(v["before"]), seconds(v["after"]),
-                   boolean(v.get("split", False)), optional(match_area)(v.get("match_area")))
+                   boolean(v.get("split", False)), optional(match_area)(v.get("match_area")),
+                   boolean(v.get("championship", False)), players(v.get("players", [])))
+
+
+def players(v) -> list[list[str]]:
+    """Lista de jogadores: cada um com pelo menos um nome."""
+    if not isinstance(v, list):
+        raise ValueError
+    found = [texts(p) for p in v]
+    if not all(p and all(n.strip() for n in p) for p in found):
+        raise ValueError
+    return found
 
 
 def _folder(v) -> Path:

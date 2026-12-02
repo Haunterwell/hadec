@@ -9,6 +9,7 @@ from pathlib import Path
 from .models import Kill
 
 MAX_SECONDS = 60.0
+CHAMPIONSHIP_GAP = 30.0  # kills do mesmo jogador até este intervalo viram um clipe
 DEFAULT_PATTERN = "{jogador}_{n}_{tempo}_{vitima}"
 _FIELDS = {"jogador", "n", "tempo", "vitima"}
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"{n}{i}" for n in ("COM", "LPT") for i in range(1, 10))}
@@ -29,6 +30,34 @@ def plan_cuts(items: list[tuple[Kill, float, float]], duration: float, merge: bo
         cuts.append(Cut(max(0.0, kill.time - before), min(duration, kill.time + after), (kill,)))
     cuts.sort(key=lambda c: (c.start, c.end))
     return merge_cuts(cuts) if merge else cuts
+
+
+def plan_player_cuts(items: list[tuple[Kill, float, float]], duration: float,
+                     gap: float = CHAMPIONSHIP_GAP) -> dict[str, list[Cut]]:
+    """Cortes do Campeonato: por jogador, juntando kills seguidas a até `gap` segundos.
+
+    Clipes do mesmo jogador que se sobrepõem também se juntam; jogadores diferentes nunca.
+    """
+    for _, before, after in items:
+        if not (0 <= before <= MAX_SECONDS and 0 <= after <= MAX_SECONDS):
+            raise ValueError("os segundos devem ficar entre 0 e 60")
+    result: dict[str, list[Cut]] = {}
+    last: dict[str, Kill] = {}
+    for kill, before, after in sorted(items, key=lambda i: i[0].time):
+        start, end = max(0.0, kill.time - before), min(duration, kill.time + after)
+        cuts = result.setdefault(kill.player, [])
+        if cuts and (kill.time - last[kill.player].time <= gap or start <= cuts[-1].end):
+            c = cuts[-1]
+            cuts[-1] = Cut(min(c.start, start), max(c.end, end), (*c.kills, kill))
+        else:
+            cuts.append(Cut(start, end, (kill,)))
+        last[kill.player] = kill
+    return result
+
+
+def player_folder(player: str) -> str:
+    """Nome da pasta de um jogador."""
+    return safe_name(player) or "jogador"
 
 
 def merge_cuts(cuts: list[Cut]) -> list[Cut]:

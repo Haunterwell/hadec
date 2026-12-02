@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 from dataclasses import replace
@@ -221,3 +222,111 @@ def test_saved_analysis_keeps_split_and_area(session, tmp_path, monkeypatch):
     session.set_result(Result([kill(20)], True, [], []))
     again = Session.open(session.save(), session.settings)
     assert (again.split, again.match_area) == (True, session.match_area)
+
+
+def pk(t, p):
+    return Kill(float(t), p, "X", True, 5, 100.0, player=p)
+
+
+def test_parse_players():
+    from hadec.session import parse_players, players_text
+    assert parse_players(" ALECRIM, ALECR1M \n\nMUSO,\n") == [["ALECRIM", "ALECR1M"], ["MUSO"]]
+    assert parse_players(players_text([["A", "B"], ["C"]])) == [["A", "B"], ["C"]]
+
+
+def test_championship_problems(session):
+    session.championship, session.nickname = True, ""
+    assert "no_players" in session.problems() and "no_nickname" not in session.problems()
+    session.players = [["ALECRIM"], ["alecrím"]]
+    assert "duplicate_player" in session.problems()
+    session.players = [["ALECRIM"], ["MUSO", "alecrim"]]
+    assert "duplicate_player" in session.problems()
+    session.players = [["ALECRIM"], ["MUSO"]]
+    assert session.problems() == []
+
+
+def test_same_folder_blocks(session):
+    session.championship, session.players = True, [["A/B"], ["A_B"]]
+    assert "duplicate_player" in session.problems()
+
+
+def test_championship_options(session):
+    session.championship, session.players = True, [["ALECRIM", "ALECR1M"], ["MUSO"]]
+    o = session.options()
+    assert o.names == ["ALECRIM", "MUSO"] and o.players == [["ALECRIM", "ALECR1M"], ["MUSO"]]
+    session.championship = False
+    assert session.options().players == []
+
+
+def test_profile_keeps_championship(session):
+    session.championship, session.players = True, [["ALECRIM"], ["MUSO"]]
+    p = session.to_profile("Copa")
+    other = Session(session.settings)
+    other.apply_profile(p)
+    assert (other.championship, other.players) == (True, [["ALECRIM"], ["MUSO"]])
+
+
+def championship(session):
+    session.championship, session.players = True, [["ALECRIM"], ["MUSO"]]
+    session.set_result(Result([pk(10, "ALECRIM"), pk(11, "MUSO"), pk(35, "ALECRIM")], True, [], []))
+
+
+def test_player_cuts(session):
+    championship(session)
+    assert session.by_player()
+    cuts = session.player_cuts(session.items)
+    assert {p: len(c) for p, c in cuts.items()} == {"ALECRIM": 1, "MUSO": 1}
+    assert session.clip_count("all") == 2
+
+
+def test_by_player_follows_the_analysis(session):
+    championship(session)
+    session.championship = False  # mudar a tela não muda a análise feita
+    assert session.by_player()
+
+
+def test_unselected_kill_does_not_break_chain(session):
+    championship(session)
+    session.items[2].selected = False
+    assert [len(c.kills) for c in session.player_cuts(session.select("marked"))["ALECRIM"]] == [1]
+
+
+def test_championship_round_trip(session, tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "ap"))
+    championship(session)
+    again = Session.open(session.save(), session.settings)
+    assert again.analyzed.players == [["ALECRIM"], ["MUSO"]] and again.by_player()
+    assert [i.kill.player for i in again.items] == ["ALECRIM", "MUSO", "ALECRIM"]
+    assert (again.championship, again.players) == (True, [["ALECRIM"], ["MUSO"]])
+
+
+def test_old_files_open(session, tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "ap"))
+    session.set_result(Result([kill(20)], True, [], []))
+    path = session.save()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["profile"]["championship"], data["profile"]["players"]
+    del data["project"]["options"]["players"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    again = Session.open(path, session.settings)
+    assert not again.by_player() and not again.championship and again.players == []
+
+
+def test_match_jobs_by_player(session):
+    session.set_video(replace(session.video, duration=3600.0))
+    session.championship, session.players = True, [["ALECRIM"], ["MUSO"]]
+    session.set_result(Result([pk(1790, "ALECRIM"), pk(1810, "ALECRIM"), pk(1812, "MUSO")],
+                              True, [], []))
+
+    def look(t):
+        return int(t) if t <= 1800 else (int(t - 1801) if t >= 1801 else None)
+
+    jobs = session.match_jobs(session.items, look, CLOCK, lambda: False)
+    assert [{p: [c.kills[0].time for c in cs] for p, cs in j.players.items()} for j in jobs] == [
+        {"ALECRIM": [1790.0]}, {"ALECRIM": [1810.0], "MUSO": [1812.0]}]
+
+
+def test_add_manual_player(session):
+    championship(session)
+    assert session.add_manual(5, "MUSO").kill.player == "MUSO"
+    assert session.add_manual(6).kill.player == session.player

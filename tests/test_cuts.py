@@ -65,3 +65,41 @@ def test_free_dir(tmp_path):
     (tmp_path / "Partida 1 - 02-12-2026 (2)").mkdir()
     assert free_dir(tmp_path / "Partida 1 - 02-12-2026").name == "Partida 1 - 02-12-2026 (3)"
     assert free_dir(tmp_path / "Partida 2 - 02-12-2026").name == "Partida 2 - 02-12-2026"
+
+
+def P(t, p="ALECRIM"):
+    return Kill(float(t), p, "X", True, 3, 99.0, player=p)
+
+
+def player_spans(items, d=600):
+    from hadec.cuts import plan_player_cuts
+    return {p: [(c.start, c.end, len(c.kills)) for c in cuts]
+            for p, cuts in plan_player_cuts(items, d).items()}
+
+
+def test_gap_30_joins_31_splits():
+    got = player_spans([(P(10), 8, 4), (P(40), 8, 4), (P(71.5), 8, 4)])
+    assert got == {"ALECRIM": [(2, 44, 2), (63.5, 75.5, 1)]}
+
+
+def test_chain_of_three():
+    assert player_spans([(P(60), 8, 4), (P(10), 8, 4), (P(35), 8, 4)]) == {"ALECRIM": [(2, 64, 3)]}
+
+
+def test_players_never_join():
+    got = player_spans([(P(11, "MUSO"), 8, 4), (P(10), 8, 4)])
+    assert list(got) == ["ALECRIM", "MUSO"] and got == {"ALECRIM": [(2, 14, 1)], "MUSO": [(3, 15, 1)]}
+
+
+def test_overlap_joins_same_player():
+    assert player_spans([(P(100), 60, 60), (P(145), 60, 60)]) == {"ALECRIM": [(40, 205, 2)]}
+
+
+def test_player_cut_limits():
+    assert player_spans([(P(2), 8, 4), (P(598), 8, 4)]) == {"ALECRIM": [(0, 6, 1), (590, 600, 1)]}
+
+
+def test_player_folder():
+    from hadec.cuts import player_folder
+    assert player_folder("A/B") == "A_B" and player_folder("..") == "jogador"
+    assert player_folder("CON") == "CON_"
