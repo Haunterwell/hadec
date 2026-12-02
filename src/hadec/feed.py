@@ -93,6 +93,20 @@ def which_player(line: FeedLine, players: list[list[str]], tolerance: float,
     return best
 
 
+def classify_player(line: FeedLine, players: list[list[str]], tolerance: float,
+                    ignored: list[str]) -> tuple[str, int | None]:
+    """Campeonato: como `classify`, dizendo também de qual jogador é a kill ou a morte."""
+    who = which_player(line, players, tolerance, ignored)
+    if who is not None:
+        return "kill", who[0]
+    if best_match(line.target, ignored) >= _OBJECTIVE:
+        return "objective", None
+    scores = [best_match(line.target, names) for names in players]
+    if scores and max(scores) >= tolerance:
+        return "death", scores.index(max(scores))
+    return "other", None
+
+
 def classify(line: FeedLine, names: list[str], tolerance: float, ignored: list[str]) -> str:
     """Como a linha é entendida: kill, death, objective ou other."""
     if player_kill(line, names, tolerance, ignored) is not None:

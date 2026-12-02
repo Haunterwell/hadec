@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QHBoxLayout, QLabel, QLi
                                QListWidgetItem, QPushButton, QSizePolicy, QSlider, QStackedWidget,
                                QVBoxLayout, QWidget)
 
-from ..feed import classify, group_lines
+from ..feed import classify, classify_player, group_lines
 from ..frames import cut_out, grab_frame
 from ..i18n import notice, tr
 from ..matches import CLOCK, CODE, MatchArea, read_mark
@@ -21,6 +21,9 @@ MINIMUM = 0.02
 SUGGESTION = Region(0, 0.17, 0.25, 0.25)
 MATCH_SUGGESTION = Region(0.46, 0.005, 0.08, 0.04)  # relógio no topo, ao centro
 
+
+_KINDS = {"kill": "region.kill", "death": "region.death", "objective": "region.objective",
+          "other": "region.other"}
 
 class RegionView(QWidget):
     """Mostra um quadro do vídeo e deixa arrastar um retângulo sobre ele."""
@@ -189,6 +192,7 @@ class PreviewPanel(QWidget):
         self._match: MatchArea | None = None
         self._split = False
         self._names: list[str] = []
+        self._players: list[list[str]] | None = None
         self._tolerance = 80.0
         self._ignored: list[str] = []
         self._request = 0  # quadro pedido
@@ -337,8 +341,21 @@ class PreviewPanel(QWidget):
             self.match_kind.blockSignals(False)
         self._refresh()
 
-    def set_reading(self, names: list[str], tolerance: float, ignored: list[str]) -> None:
+    def set_reading(self, names: list[str], tolerance: float, ignored: list[str],
+                    players: list[list[str]] | None = None) -> None:
         self._names, self._tolerance, self._ignored = list(names), tolerance, list(ignored)
+        self._players = [list(p) for p in players] if players else None
+
+    def _describe(self, line) -> tuple[str, str]:
+        """Como a linha é entendida, e o texto que a descreve no Testar."""
+        if self._players is None:
+            found = classify(line, self._names, self._tolerance, self._ignored)
+            return found, tr(_KINDS[found])
+        found, who = classify_player(line, self._players, self._tolerance, self._ignored)
+        if who is None:
+            return found, tr(_KINDS[found])
+        key = "region.kill_of" if found == "kill" else "region.death_of"
+        return found, tr(key, player=self._players[who][0])
 
     def current_time(self) -> float:
         return self.time.value()
@@ -489,11 +506,9 @@ class PreviewPanel(QWidget):
                 missing = "region.no_clock" if kind == CLOCK else "region.no_code"
                 self.status.setText(tr(missing) + seen if mark is None else mark_text(mark))
                 return
-            kinds = {"kill": tr("region.kill"), "death": tr("region.death"),
-                     "objective": tr("region.objective"), "other": tr("region.other")}
             for line in group_lines(boxes):
-                found = classify(line, self._names, self._tolerance, self._ignored)
-                item = QListWidgetItem(f"{line.killer} → {line.target}: {kinds[found]}")
+                found, text = self._describe(line)
+                item = QListWidgetItem(f"{line.killer} → {line.target}: {text}")
                 if found == "kill":
                     item.setForeground(QColor(style.GOOD))
                 self.lines.addItem(item)

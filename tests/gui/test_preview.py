@@ -408,3 +408,21 @@ def test_raw_text_shown_when_nothing_read(qtbot, sample_video):
     p.killfeed_option.click()
     p.test_button.click()
     qtbot.waitUntil(lambda: "ALMAS" in p.status.text(), timeout=5000)
+
+
+def test_preview_test_names_player(qtbot, sample_video):
+    p = loaded(qtbot, sample_video, FakeReader())
+    p.set_reading(["ALECRIM", "MUSO"], 80, [], players=[["ALECRIM"], ["MUSO"]])
+    p.test_button.click()
+    qtbot.waitUntil(lambda: p.lines.count() > 0, timeout=5000)
+    assert [p.lines.item(i).text() for i in range(p.lines.count())] == [
+        "ALECRIM → MUSO: kill de ALECRIM", "MUSO → ALECRIM: kill de MUSO"]
+
+
+def test_preview_test_names_the_dead_player(qtbot, sample_video):
+    p = loaded(qtbot, sample_video, FakeReader())
+    p.set_reading(["MUSO"], 80, [], players=[["MUSO"]])
+    p.test_button.click()
+    qtbot.waitUntil(lambda: p.lines.count() > 0, timeout=5000)
+    assert [p.lines.item(i).text() for i in range(p.lines.count())] == [
+        "ALECRIM → MUSO: morte de MUSO", "MUSO → ALECRIM: kill de MUSO"]

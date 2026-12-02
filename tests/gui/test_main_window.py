@@ -444,3 +444,55 @@ def test_window_fits_small_screen(make, sample_video, language, tmp_path):
     w.split.setChecked(True)
     hint = w.minimumSizeHint()
     assert hint.width() <= 1366 and hint.height() <= 728
+
+
+# --- Campeonato ---
+
+def test_championship_swaps_fields(make, sample_video):
+    w = make(ready=sample_video())
+    assert not w.players.isVisible() and w.nickname.isVisible()
+    w.championship.setChecked(True)
+    assert w.players.isVisible() and not w.nickname.isVisible() and not w.aliases.isVisible()
+    assert w.tolerance.isVisible()
+    assert not w.merge.isEnabled() and not w.merge.isChecked() and w.session.settings.merge
+    assert tr("problem.no_players") in w.problems.text()
+    assert tr("problem.no_nickname") not in w.problems.text()
+    w.players.setPlainText("ALECRIM, ALECR1M\nMUSO")
+    assert w.session.players == [["ALECRIM", "ALECR1M"], ["MUSO"]]
+    assert w.session.championship and w.analyze_button.isEnabled()
+    w.players.setPlainText("ALECRIM\nalecrim")
+    assert tr("problem.duplicate_player") in w.problems.text()
+    w.championship.setChecked(False)
+    assert w.merge.isEnabled() and w.merge.isChecked() and w.nickname.isVisible()
+    assert not w.players.isVisible()
+
+
+def test_championship_keeps_merge_choice(make, sample_video):
+    w = make(ready=sample_video())
+    w.merge.setChecked(False)
+    w.championship.setChecked(True)
+    w.championship.setChecked(False)
+    assert not w.merge.isChecked() and not w.session.settings.merge
+
+
+def test_championship_is_saved_in_profile(make, sample_video, tmp_path):
+    w = make(ready=sample_video())
+    w.championship.setChecked(True)
+    w.players.setPlainText("ALECRIM, ALECR1M\nMUSO")
+    w.ask_text = lambda title, label, text: "Copa"
+    w.save_profile()
+    saved = store.load(w.settings_path)[0].profiles[0]
+    assert saved.championship and saved.players == [["ALECRIM", "ALECR1M"], ["MUSO"]]
+    again = make(settings=store.load(w.settings_path)[0])
+    assert again.championship.isChecked() and again.players.isVisible()
+    assert again.players.toPlainText() == "ALECRIM, ALECR1M\nMUSO"
+
+
+@pytest.mark.parametrize("language", ["pt", "en"])
+def test_window_fits_small_screen_with_players(make, sample_video, language, tmp_path):
+    w = make(settings=replace(Settings.defaults(), language=language, output=tmp_path),
+             ready=sample_video())
+    w.split.setChecked(True)
+    w.championship.setChecked(True)
+    hint = w.minimumSizeHint()
+    assert hint.width() <= 1366 and hint.height() <= 728

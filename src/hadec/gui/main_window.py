@@ -9,7 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import QLocale, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
-                               QLineEdit, QMainWindow, QProgressBar, QPushButton,
+                               QLineEdit, QMainWindow, QPlainTextEdit, QProgressBar, QPushButton,
                                QScrollArea, QVBoxLayout, QWidget)
 
 from .. import settings as store
@@ -18,7 +18,7 @@ from ..i18n import notice, plural, summary_text, tr
 from ..media import MediaError, probe
 from ..matches import MatchArea
 from ..models import Notice, Region, VideoInfo
-from ..session import Item, Session
+from ..session import Item, Session, parse_players, players_text
 from ..settings import Profile, Settings
 from . import dialogs
 from .dialogs import TITLE
@@ -224,12 +224,13 @@ class MainWindow(QMainWindow):
         button.clicked.connect(action)
         return button
 
-    def _labelled(self, layout: QVBoxLayout, text: str, field: QWidget) -> None:
+    def _labelled(self, layout: QVBoxLayout, text: str, field: QWidget) -> QLabel:
         label = QLabel(text)
         label.setBuddy(field)
         field.setAccessibleName(text)
         layout.addWidget(label)
         layout.addWidget(field)
+        return label
 
     def _player_card(self) -> QFrame:
         block = card(tr("main.player"))
@@ -241,11 +242,20 @@ class MainWindow(QMainWindow):
         self.tolerance.setDecimals(0)
         self.tolerance.setToolTip(tr("main.tolerance_hint"))
         self.tolerance.setMaximumWidth(90)
-        self._labelled(layout, tr("main.nickname"), self.nickname)
-        self._labelled(layout, tr("main.aliases"), self.aliases)
+        self.players = QPlainTextEdit()
+        self.players.setPlaceholderText(tr("main.players_hint"))
+        self.players.setToolTip(tr("main.players_hint"))
+        self.players.setTabChangesFocus(True)
+        self.players.setFixedHeight(self.players.fontMetrics().lineSpacing() * 5 + 16)
+        # o modo normal e o Campeonato trocam estes campos de lugar
+        self._single = [self.nickname, self.aliases,
+                        self._labelled(layout, tr("main.nickname"), self.nickname),
+                        self._labelled(layout, tr("main.aliases"), self.aliases)]
+        self._many = [self.players, self._labelled(layout, tr("main.players"), self.players)]
         self._labelled(layout, tr("main.tolerance"), self.tolerance)
         self.nickname.textChanged.connect(self._changed)
         self.aliases.textChanged.connect(self._changed)
+        self.players.textChanged.connect(self._changed)
         self.tolerance.valueChanged.connect(self._changed)
         return block
 
@@ -264,9 +274,11 @@ class MainWindow(QMainWindow):
         self.merge = Switch(tr("main.merge"))
         self.split = Switch(tr("main.split"))
         self.whole = Switch(tr("main.whole"))
+        self.championship = Switch(tr("main.championship"))
         layout.addSpacing(4)
-        for switch in (self.merge, self.split, self.whole):
+        for switch in (self.merge, self.split, self.whole, self.championship):
             layout.addWidget(switch)
+        self.championship.toggled.connect(self._changed)
         self.split.toggled.connect(self._changed)
         self.whole.toggled.connect(self._changed)
         self.before.valueChanged.connect(self._seconds_changed)
@@ -307,6 +319,9 @@ class MainWindow(QMainWindow):
             choose(self.profile, settings.last_profile)
             self.nickname.setText(s.nickname)
             self.aliases.setText(", ".join(s.aliases))
+            if parse_players(self.players.toPlainText()) != s.players:
+                self.players.setPlainText(players_text(s.players))
+            self.championship.setChecked(s.championship)
             self.tolerance.setValue(s.tolerance)
             self.before.setValue(s.before)
             self.after.setValue(s.after)
@@ -338,15 +353,35 @@ class MainWindow(QMainWindow):
         for w in (self.progress, self.eta, self.cancel_button):
             w.setVisible(running)
         self.preview.set_areas(s.region, s.match_area, s.split)
-        names = [n.strip() for n in [s.nickname, *s.aliases] if n.strip()]
-        self.preview.set_reading(list(dict.fromkeys(names)), s.tolerance, list(s.settings.ignored))
+        if s.championship:
+            names = [n for p in s.players for n in p]
+        else:
+            names = [n.strip() for n in [s.nickname, *s.aliases] if n.strip()]
+        self.preview.set_reading(list(dict.fromkeys(names)), s.tolerance, list(s.settings.ignored),
+                                 s.players if s.championship else None)
         self.whole.setEnabled(s.split)
+        self._show_championship()
         has_result = s.result is not None and not running
         self.result_label.setVisible(has_result)
         self.result_button.setVisible(has_result)
         if has_result:
             self.result_label.setText(summary_text(
                 s.player, [i.kill for i in s.items], s.clip_count("all"), s.result.completed))
+
+    def _show_championship(self) -> None:
+        """Campeonato troca o nickname pela lista e desliga Juntar kills próximas."""
+        on = self.session.championship
+        for w in self._single:
+            w.setVisible(not on)
+        for w in self._many:
+            w.setVisible(on)
+        was, self._loading = self._loading, True
+        try:
+            # a regra dos 30 s substitui a junção; a escolha do usuário fica guardada
+            self.merge.setChecked(False if on else self.session.settings.merge)
+        finally:
+            self._loading = was
+        self.merge.setEnabled(not on)
 
     # --- tela para a sessão ---
 
@@ -357,9 +392,12 @@ class MainWindow(QMainWindow):
         s.start, s.end = self.start.value(), self.end.value()
         s.nickname = self.nickname.text()
         s.aliases = [a.strip() for a in self.aliases.text().split(",") if a.strip()]
+        s.players = parse_players(self.players.toPlainText())
         s.tolerance = self.tolerance.value()
         s.split = self.split.isChecked()
-        s.settings = replace(s.settings, merge=self.merge.isChecked(),
+        merge = s.settings.merge if s.championship else self.merge.isChecked()
+        s.championship = self.championship.isChecked()
+        s.settings = replace(s.settings, merge=merge,
                              mode=self.mode.currentData(), whole_match=self.whole.isChecked())
         self.refresh(quick=True)
 
