@@ -10,8 +10,9 @@ from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QPlainTextEdit
                                QProgressBar, QPushButton, QVBoxLayout)
 
 from ..analyze import Result
-from ..export import ExportReport, export
+from ..export import ExportReport, export, export_matches
 from ..i18n import notice, plural, summary_text, tr
+from ..matches import video_look
 from ..models import Notice
 from ..session import Item, Session, can_write
 from .dialogs import TITLE, ask
@@ -81,9 +82,11 @@ class ResultDialog(QDialog):
 
 class ExportDialog(QDialog):
     def __init__(self, session: Session, items: list[Item], parent=None,
-                 export: Callable = export):
+                 export: Callable = export, export_matches: Callable = export_matches,
+                 look: Callable | None = None, reader: Callable | None = None):
         super().__init__(parent)
         self._session, self._items, self._export = session, items, export
+        self._export_matches, self._look, self._reader = export_matches, look, reader
         self._jobs = Jobs(self)
         self._worker: Worker | None = None
         self._cancelled = self._closing = False
@@ -134,14 +137,34 @@ class ExportDialog(QDialog):
             self._failed(Notice("internal", str(e), {"detail": str(e)}))
             return True
         settings, info, player, folder = s.settings, s.video, s.player, self._folder
-        cuts, job = s.cuts(self._items), self._export
-        self.text.setText(tr("export.running", clips=plural(len(cuts), "clip"), folder=str(folder)))
+        cuts, job, matches = s.cuts(self._items), self._export, self._export_matches
+        clips, joined = settings.mode in ("clips", "both"), settings.mode in ("joined", "both")
+        area = s.match_area if s.split else None
+        items, margin = list(self._items), (s.before, s.after)
+        look, reader = self._look, self._reader
+
+        def work(progress, cancelled) -> ExportReport:
+            if area is not None:
+                jobs = s.match_jobs(items, look or video_look(info, area, reader()), area.kind,
+                                    cancelled)
+                if cancelled():
+                    return ExportReport()
+                if jobs:
+                    return matches(info, jobs, player, folder, clips, joined,
+                                   settings.whole_match, margin, progress, cancelled,
+                                   settings.pattern, settings.language)
+            report = job(info, cuts, player, folder, clips, joined, progress, cancelled,
+                         settings.pattern)
+            if area is not None:
+                report.warnings.insert(0, Notice(
+                    "no_matches", "Não achei o relógio; os clipes ficaram direto na pasta."))
+            return report
+
+        self.text.setText(tr("export.splitting") if area is not None else
+                          tr("export.running", clips=plural(len(cuts), "clip"), folder=str(folder)))
         self.progress.setValue(0)
-        self._worker = self._jobs.start(
-            lambda progress, cancelled: job(
-                info, cuts, player, folder, settings.mode in ("clips", "both"),
-                settings.mode in ("joined", "both"), progress, cancelled, settings.pattern),
-            self._done, self._failed, lambda p: self.progress.setValue(round(p * 1000)))
+        self._worker = self._jobs.start(work, self._done, self._failed,
+                                        lambda p: self.progress.setValue(round(p * 1000)))
         return True
 
     def _ensure_folder(self) -> bool:
@@ -174,6 +197,9 @@ class ExportDialog(QDialog):
             self.reject()
             return
         text = tr("export.done", clips=plural(len(report.files), "file"), folder=str(self._folder))
+        if report.matches:
+            text += " " + (tr("export.one_match") if report.matches == 1 else
+                           tr("export.matches", n=report.matches))
         if report.failures:
             text += " " + plural(len(report.failures), "failure")
         if self._cancelled:

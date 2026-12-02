@@ -17,6 +17,7 @@ from .. import settings as store
 from ..analyze import Options, Result, analyze
 from ..i18n import notice, plural, summary_text, tr
 from ..media import MediaError, probe
+from ..matches import CLOCK, MatchArea
 from ..models import Notice, Region, VideoInfo
 from ..session import Item, Session
 from ..settings import Profile, Settings
@@ -250,9 +251,23 @@ class MainWindow(QMainWindow):
         kind.addSpacing(12)
         kind.addWidget(self.merge)
         kind.addStretch(1)
+        self.split = QCheckBox(tr("main.split"))
+        self.whole = QCheckBox(tr("main.whole"))
+        self.match_label = QLabel()
+        self.match_button = self._button(tr("main.match_button"), self.edit_match)
+        matches = QHBoxLayout()
+        matches.addWidget(self.split)
+        matches.addSpacing(12)
+        matches.addWidget(self.match_label, 1)
+        matches.addWidget(self.match_button)
+        matches.addSpacing(12)
+        matches.addWidget(self.whole)
         layout = QVBoxLayout(group)
         layout.addLayout(row)
         layout.addLayout(kind)
+        layout.addLayout(matches)
+        self.split.toggled.connect(self._changed)
+        self.whole.toggled.connect(self._changed)
         self.before.valueChanged.connect(self._seconds_changed)
         self.after.valueChanged.connect(self._seconds_changed)
         self.merge.toggled.connect(self._changed)
@@ -291,6 +306,8 @@ class MainWindow(QMainWindow):
             self.before.setValue(s.before)
             self.after.setValue(s.after)
             self.merge.setChecked(settings.merge)
+            self.split.setChecked(s.split)
+            self.whole.setChecked(settings.whole_match)
             choose(self.mode, settings.mode)
             self.output.setText(str(settings.output) if settings.output else "")
         finally:
@@ -313,6 +330,14 @@ class MainWindow(QMainWindow):
             tr("main.region_set", x=f"{r.x:.0%}", y=f"{r.y:.0%}", w=f"{r.w:.0%}", h=f"{r.h:.0%}")
             if r else tr("main.region_missing"))
         self.region_button.setEnabled(not s.video_missing())
+        m = s.match_area
+        kind = tr("main.match_clock" if m and m.kind == CLOCK else "main.match_code")
+        self.match_label.setText(
+            tr("main.match_set", kind=kind, x=f"{m.region.x:.0%}", y=f"{m.region.y:.0%}")
+            if m else tr("main.match_missing"))
+        self.match_label.setEnabled(s.split)
+        self.match_button.setEnabled(s.split and not s.video_missing())
+        self.whole.setEnabled(s.split)
         has_result = s.result is not None and not running
         self.result_label.setVisible(has_result)
         self.result_button.setVisible(has_result)
@@ -330,8 +355,9 @@ class MainWindow(QMainWindow):
         s.nickname = self.nickname.text()
         s.aliases = [a.strip() for a in self.aliases.text().split(",") if a.strip()]
         s.tolerance = self.tolerance.value()
+        s.split = self.split.isChecked()
         s.settings = replace(s.settings, merge=self.merge.isChecked(),
-                             mode=self.mode.currentData())
+                             mode=self.mode.currentData(), whole_match=self.whole.isChecked())
         self.refresh(quick=True)
 
     def _seconds_changed(self, *_) -> None:
@@ -403,6 +429,19 @@ class MainWindow(QMainWindow):
             self.set_region(dialog.selected())
         self._test_time = dialog.current_time()
         dialog.deleteLater()
+
+    def edit_match(self) -> None:
+        s = self.session
+        dialog = RegionDialog(s.video, None, [], s.tolerance, [], self.reader, self._test_time, self,
+                              match=s.match_area, for_match=True)
+        if dialog.exec():
+            self.set_match_area(dialog.selected_match())
+        self._test_time = dialog.current_time()
+        dialog.deleteLater()
+
+    def set_match_area(self, area: MatchArea | None) -> None:
+        self.session.match_area = area
+        self.refresh()
 
     def set_region(self, region: Region | None) -> None:
         self.session.region = region
@@ -633,7 +672,7 @@ class MainWindow(QMainWindow):
     def run_export(self, items: list[Item]) -> None:
         if not self.ensure_video():
             return
-        dialog = ExportDialog(self.session, items, self)
+        dialog = ExportDialog(self.session, items, self, reader=self.reader)
         if dialog.start():
             dialog.exec()
         dialog.deleteLater()

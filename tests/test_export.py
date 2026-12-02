@@ -182,7 +182,7 @@ def test_export_matches_makes_one_folder_per_match(sample_video, tmp_path):
         "Partida 2 - completa.mp4"]
     # começa no quadro-chave antes de 2 - 1 = 1 s (0 s) e vai até 12 + 1 s
     assert 12.9 <= probe(one / "Partida 1 - completa.mp4").duration <= 13.3
-    assert len(r.files) == 7
+    assert len(r.files) == 7 and r.matches == 2
     assert seen == sorted(seen) and seen[-1] == 1.0
 
 

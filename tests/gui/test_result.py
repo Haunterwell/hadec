@@ -10,6 +10,7 @@ from hadec.analyze import Result
 from hadec.export import ExportReport, export
 from hadec.gui.main_window import MainWindow
 from hadec.gui.result_dialog import ExportDialog, ResultDialog, no_kills_text
+from hadec.matches import CODE, MatchArea
 from hadec.media import MediaError, probe
 from hadec.models import Kill, Notice, Region
 from hadec.session import Session
@@ -261,7 +262,7 @@ def test_folder_change_during_export_reaches_window(window, qtbot, tmp_path, mon
     other.mkdir()
 
     class FakeDialog:
-        def __init__(self, session, items, parent=None):
+        def __init__(self, session, items, parent=None, reader=None):
             session.settings = replace(session.settings, output=other)
 
         def start(self):
@@ -280,7 +281,7 @@ def test_folder_change_during_export_reaches_window(window, qtbot, tmp_path, mon
 
 def test_giving_up_folder_does_not_open_dialog(window, monkeypatch):
     class FakeDialog:
-        def __init__(self, session, items, parent=None):
+        def __init__(self, session, items, parent=None, reader=None):
             pass
 
         def start(self):
@@ -300,3 +301,70 @@ def test_seconds_changed_after_analysis_are_used(window):
     window.session.settings = replace(window.session.settings, merge=False)
     window.before.setValue(2.5)
     assert all(i.before == 2.5 for i in window.session.items)
+
+
+class FakeMatches:
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, info, jobs, player, folder, clips, joined, whole, margin, progress, cancelled,
+                 pattern, language):
+        self.calls.append((jobs, Path(folder), clips, joined, whole, margin, language))
+        progress(1.0)
+        return ExportReport([Path("a.mp4")], matches=len(jobs))
+
+
+def run_split(qtbot, session, look, matches, plain=None):
+    session.split = True
+    session.match_area = MatchArea(CODE, Region(0.8, 0.9, 0.2, 0.1))
+    session.settings = replace(session.settings, whole_match=True)
+    d = ExportDialog(session, session.items, export=plain or Fake(), export_matches=matches,
+                     look=look)
+    qtbot.addWidget(d)
+    d.ask = lambda text: True
+    d.show()
+    d.start()
+    qtbot.waitUntil(lambda: not d.running(), timeout=15000)
+    return d
+
+
+def test_split_export_uses_matches(qtbot, session):
+    matches = FakeMatches()
+    d = run_split(qtbot, session, lambda t: "1977254" if t < 10 else "1980001", matches)
+    jobs, folder, clips, joined, whole, margin, language = matches.calls[0]
+    assert [j.match.number for j in jobs] == [1, 2]
+    assert [[c.kills[0].time for c in j.cuts] for j in jobs] == [[5.0], [15.0, 25.0]]
+    assert (folder, clips, joined, whole, margin, language) == (
+        session.settings.output, True, False, True, (1.0, 1.0), "pt")
+    assert "2 partidas" in d.text.text()
+
+
+def test_split_without_matches_exports_flat_with_warning(qtbot, session):
+    matches, plain = FakeMatches(), Fake()
+    d = run_split(qtbot, session, lambda t: None, matches, plain)
+    assert not matches.calls and len(plain.calls) == 1
+    assert "não achei o relógio" in d.details.toPlainText().casefold()
+
+
+def test_cancel_while_splitting_writes_nothing(qtbot, session):
+    matches, plain, started = FakeMatches(), Fake(), threading.Event()
+    hold = threading.Event()
+
+    def look(t):
+        started.set()
+        hold.wait(5)
+        return None
+
+    session.split = True
+    session.match_area = MatchArea(CODE, Region(0.8, 0.9, 0.2, 0.1))
+    d = ExportDialog(session, session.items, export=plain, export_matches=matches, look=look)
+    qtbot.addWidget(d)
+    d.ask = lambda text: True
+    d.show()
+    d.start()
+    assert "separando" in d.text.text().casefold()
+    started.wait(5)
+    d.cancel_button.click()
+    hold.set()
+    qtbot.waitUntil(lambda: not d.running(), timeout=15000)
+    assert not matches.calls and not plain.calls

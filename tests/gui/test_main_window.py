@@ -10,6 +10,7 @@ from hadec import settings as store
 from hadec.analyze import Result
 from hadec.gui.main_window import MainWindow, SharedReader, remaining
 from hadec.i18n import tr
+from hadec.matches import CLOCK, CODE, MatchArea
 from hadec.models import Kill, Notice, Region
 from hadec.settings import Profile, Settings
 
@@ -328,3 +329,55 @@ def test_reader_follows_the_settings(qtbot, tmp_path, monkeypatch):
     qtbot.addWidget(w)
     w.reader()
     assert made == ["gpu"]
+
+
+def test_whole_match_needs_split(make):
+    w = make()
+    assert not w.split.isChecked() and not w.whole.isEnabled()
+    w.split.setChecked(True)
+    assert w.whole.isEnabled() and w.session.split
+    w.whole.setChecked(True)
+    assert w.session.settings.whole_match is True
+
+
+def test_split_without_clock_blocks(make, sample_video):
+    w = make(ready=sample_video())
+    assert w.analyze_button.isEnabled()
+    w.split.setChecked(True)
+    assert not w.analyze_button.isEnabled()
+    assert "relógio" in w.problems.text().casefold()
+    assert "não marcado" in w.match_label.text().casefold()
+    w.set_match_area(MatchArea(CLOCK, Region(0.4, 0, 0.2, 0.1)))
+    assert w.analyze_button.isEnabled() and "40%" in w.match_label.text()
+
+
+def test_profile_keeps_split_and_clock(make, sample_video):
+    w = make(ready=sample_video())
+    w.split.setChecked(True)
+    w.set_match_area(MatchArea(CODE, Region(0.8, 0.9, 0.2, 0.1)))
+    w.ask_text = lambda title, label, text: "Com partidas"
+    w.save_profile()
+    p = w.session.settings.profiles[0]
+    assert p.split and p.match_area == MatchArea(CODE, Region(0.8, 0.9, 0.2, 0.1))
+
+
+def test_match_dialog_result_is_used(make, sample_video, monkeypatch):
+    area = MatchArea(CODE, Region(0.8, 0.9, 0.2, 0.1))
+
+    class FakeDialog:
+        def __init__(self, *args, match=None, for_match=False, **kwargs):
+            assert for_match
+        def exec(self):
+            return True
+        def selected_match(self):
+            return area
+        def current_time(self):
+            return 3.0
+        def deleteLater(self):
+            pass
+
+    monkeypatch.setattr("hadec.gui.main_window.RegionDialog", FakeDialog)
+    w = make(ready=sample_video())
+    w.split.setChecked(True)
+    w.match_button.click()
+    assert w.session.match_area == area

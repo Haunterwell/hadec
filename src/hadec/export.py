@@ -22,6 +22,7 @@ class ExportReport:
     files: list[Path] = field(default_factory=list)
     failures: list[tuple[str, Notice]] = field(default_factory=list)
     warnings: list[Notice] = field(default_factory=list)
+    matches: int = 0  # pastas de partida criadas
 
 
 def real_start(info: VideoInfo, cut: Cut) -> float:
@@ -192,6 +193,7 @@ def export_matches(info: VideoInfo, jobs: list[MatchJob], player: str, folder: P
         except OSError as e:
             report.failures.append((match_folder(number, day, language), _notice(e)))
             continue
+        report.matches += 1
         units = (1 if clips or joined else 0) + (1 if whole else 0)
         part = share / max(1, units)
         if clips or joined:
