@@ -1,8 +1,7 @@
 """Marcar a área do killfeed e testar a leitura."""
 
-import numpy as np
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QPushButton, QRadioButton, QSlider, QVBoxLayout,
                                QWidget)
@@ -13,100 +12,12 @@ from ..i18n import notice, tr
 from ..matches import CLOCK, CODE, MatchArea, read_mark
 from ..models import Region, VideoInfo
 from . import style
+from .preview import RegionView
 from .widgets import TimeSpin, fit, plain, to_pixmap
 from .worker import Jobs
 
 SUGGESTION = Region(0, 0.17, 0.25, 0.25)
 MATCH_SUGGESTION = Region(0.46, 0.005, 0.08, 0.04)  # relógio no topo, ao centro
-MINIMUM = 0.02
-
-
-class RegionView(QWidget):
-    """Mostra um quadro do vídeo e deixa arrastar um retângulo sobre ele."""
-
-    changed = Signal()
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._image: np.ndarray | None = None
-        self._pixmap = None
-        self._region: Region | None = None
-        self._from: QPointF | None = None
-        self._to: QPointF | None = None
-        self.setCursor(Qt.CursorShape.CrossCursor)
-        self.setMinimumSize(320, 180)
-
-    def sizeHint(self) -> QSize:
-        return QSize(800, 450)
-
-    def has_image(self) -> bool:
-        return self._image is not None
-
-    def image(self) -> np.ndarray | None:
-        return self._image
-
-    def set_image(self, image: np.ndarray) -> None:
-        self._image = image
-        self._pixmap = to_pixmap(image)
-        self.update()
-
-    def region(self) -> Region | None:
-        return self._region
-
-    def set_region(self, region: Region | None) -> None:
-        self._region = region
-        self.update()
-
-    def _frame(self) -> QRectF:
-        """Onde a imagem aparece, descontadas as faixas."""
-        h, w = self._image.shape[:2]
-        k = min(self.width() / w, self.height() / h)
-        return QRectF((self.width() - w * k) / 2, (self.height() - h * k) / 2, w * k, h * k)
-
-    def _unit(self, p: QPointF) -> QPointF:
-        f = self._frame()
-        return QPointF(min(max((p.x() - f.x()) / f.width(), 0.0), 1.0),
-                       min(max((p.y() - f.y()) / f.height(), 0.0), 1.0))
-
-    def mousePressEvent(self, event) -> None:
-        if self._image is not None and event.button() == Qt.MouseButton.LeftButton:
-            self._from = self._to = self._unit(event.position())
-
-    def mouseMoveEvent(self, event) -> None:
-        if self._from is not None:
-            self._to = self._unit(event.position())
-            self.update()
-
-    def mouseReleaseEvent(self, event) -> None:
-        if self._from is None or event.button() != Qt.MouseButton.LeftButton:
-            return
-        r = QRectF(self._from, self._unit(event.position())).normalized()
-        self._from = self._to = None
-        if r.width() >= MINIMUM and r.height() >= MINIMUM:
-            self._region = Region(r.x(), r.y(), r.width(), r.height())
-            self.changed.emit()
-        self.update()
-
-    def paintEvent(self, event) -> None:
-        painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(style.DEEP))
-        if self._pixmap is None:
-            return
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        frame = self._frame()
-        painter.drawPixmap(frame, self._pixmap, QRectF(self._pixmap.rect()))
-        unit = None
-        if self._from is not None:
-            unit = QRectF(self._from, self._to).normalized()
-        elif self._region:
-            unit = QRectF(self._region.x, self._region.y, self._region.w, self._region.h)
-        if unit is not None:
-            area = QRectF(frame.x() + unit.x() * frame.width(),
-                          frame.y() + unit.y() * frame.height(),
-                          unit.width() * frame.width(), unit.height() * frame.height())
-            painter.setPen(QPen(QColor(style.ACCENT), 2))
-            painter.setBrush(QColor(style.ACCENT_SOFT))
-            painter.drawRect(area)
 
 
 class RegionDialog(QDialog):
