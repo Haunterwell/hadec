@@ -14,8 +14,8 @@ Better quality means better reading: prefer 1080p.
 
 ![Main window](img/1-main-en.png)
 
-1. Drag the MP4 to the window or click **Choose…**.
-2. In **From** and **to**, keep the whole video or pick a part. A short part is good for a first test.
+1. Drag the MP4 to the window or click **Choose…**. The VOD shows in the preview, on the left.
+2. In **Analyze from** and **to**, keep the whole video or pick a part. A short part is good for a first test.
 3. In **Nickname**, type the name as shown in the kill feed.
 4. In **Other names**, put other nicks of the same person, separated by commas (optional).
 
@@ -23,17 +23,14 @@ Better quality means better reading: prefer 1080p.
 
 ## 3. Mark the kill feed area
 
-Click **Mark area and test…**.
+The kill feed area is marked on the preview itself. Until you mark it, a dashed suggestion is shown.
 
-![Kill feed area](img/2-area-en.png)
-
-1. In **Moment**, go to a point where the kill feed is visible.
+1. Use the bar below the frame, or the time field next to it, to go to a point where the kill feed is visible.
 2. Drag a rectangle over it. Fit every line, without much extra room: a smaller area is read faster.
-3. Click **Test** and check the result:
+3. Click **Test** and check the list below the preview:
    - **player's kill**: will be cut;
    - **ignored objective**: a structure or event, not counted;
    - **player's death** and **other line**: not counted.
-4. Click **Use this area**.
 
 **Save profile…** keeps the nick, the area and the seconds for next time.
 
@@ -48,9 +45,12 @@ Click **Mark area and test…**.
 
 A VOD usually has several matches. Turn on **Split by match** to give each one its own folder.
 
-1. Click **Mark clock…**.
-2. Choose **Clock (recommended)** and drag a rectangle over the match clock, at the top of the screen. Click **Test**: it should show the time, such as `15:17`.
+![Clock on the preview](img/2-clock-en.png)
+
+1. Below the preview, in **Adjust**, click **Clock**. The green rectangle is now the one you drag.
+2. Keep **Clock (recommended)** selected and drag a rectangle over the match clock, at the top of the screen. Click **Test**: it should show the time, such as `Read: 15:46`.
 3. Use **Match code** only if the clock is not shown. The code is usually small and may be covered by the stream overlay.
+4. Click **Kill feed** to go back to adjusting the kill feed area.
 
 When exporting, HADEC reads the clock at each kill and creates folders such as `Match 1 - 2026-12-02`, with the date of the day you cut. Each match's clips go in its folder.
 

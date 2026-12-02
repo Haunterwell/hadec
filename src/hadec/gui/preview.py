@@ -236,9 +236,7 @@ class PreviewPanel(QWidget):
         self.match_kind.addItem(tr("match.clock"), CLOCK)
         self.match_kind.addItem(tr("match.code"), CODE)
         self.match_kind.setToolTip(tr("match.code_hint"))
-        self.match_kind.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.match_kind.setMinimumContentsLength(10)
+        self.match_kind.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.test_button = QPushButton(tr("region.test"))
         self.test_button.setAutoDefault(False)
         self.test_button.setEnabled(False)

@@ -14,8 +14,8 @@ Quanto melhor a qualidade, melhor a leitura: prefira 1080p.
 
 ![Tela principal](img/1-principal-pt.png)
 
-1. Arraste o MP4 para a janela ou clique em **Escolher…**.
-2. Em **De** e **até**, deixe o vídeo inteiro ou escolha um trecho. Um trecho curto é bom para o primeiro teste.
+1. Arraste o MP4 para a janela ou clique em **Escolher…**. A VOD aparece na prévia, à esquerda.
+2. Em **Analisar de** e **até**, deixe o vídeo inteiro ou escolha um trecho. Um trecho curto é bom para o primeiro teste.
 3. Em **Nickname**, digite o nome como aparece no killfeed.
 4. Em **Outros nomes**, coloque outros nicks da mesma pessoa, separados por vírgula (opcional).
 
@@ -23,17 +23,14 @@ Quanto melhor a qualidade, melhor a leitura: prefira 1080p.
 
 ## 3. Marque a área do killfeed
 
-Clique em **Marcar área e testar…**.
+A área do killfeed é marcada na própria prévia. Enquanto você não marca, aparece uma sugestão tracejada.
 
-![Área do killfeed](img/2-area-pt.png)
-
-1. Em **Instante**, vá até um momento em que o killfeed apareça.
+1. Use a barra abaixo do quadro, ou o campo de horário ao lado dela, para ir até um momento em que o killfeed apareça.
 2. Arraste um retângulo sobre ele. Deixe caber todas as linhas, mas sem sobrar muito: uma área menor é lida mais rápido.
-3. Clique em **Testar** e confira o resultado:
+3. Clique em **Testar** e confira a lista abaixo da prévia:
    - **kill do jogador**: será cortada;
    - **objetivo ignorado**: estrutura ou evento, não conta;
    - **morte do jogador** e **outra linha**: não contam.
-4. Clique em **Usar esta área**.
 
 **Salvar perfil…** guarda o nick, a área e os segundos para a próxima vez.
 
@@ -48,9 +45,12 @@ Clique em **Marcar área e testar…**.
 
 Uma VOD costuma ter várias partidas. Ligue **Separar por partida** para que cada uma ganhe uma pasta própria.
 
-1. Clique em **Marcar relógio…**.
-2. Escolha **Relógio (recomendado)** e arraste um retângulo sobre o relógio da partida, no topo da tela. Clique em **Testar**: deve aparecer o tempo, como `15:17`.
+![Relógio na prévia](img/2-relogio-pt.png)
+
+1. Abaixo da prévia, em **Ajustar**, clique em **Relógio**. O retângulo verde passa a ser o que você arrasta.
+2. Deixe **Relógio (recomendado)** escolhido e arraste um retângulo sobre o relógio da partida, no topo da tela. Clique em **Testar**: deve aparecer o tempo, como `Lido: 15:46`.
 3. Use **Código da partida** só se o relógio não aparecer. O código costuma ser pequeno e pode ficar coberto pela sobreposição da live.
+4. Clique em **Killfeed** para voltar a ajustar a área do killfeed.
 
 Ao exportar, o HADEC lê o relógio em cada kill e cria pastas como `Partida 1 - 02-12-2026`, com a data do dia do corte. Os clipes de cada partida ficam na pasta dela.
 
