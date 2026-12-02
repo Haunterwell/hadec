@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QPlainTextEdit
 
 from ..analyze import Result
 from ..export import ExportReport, export, export_matches, export_players
-from ..i18n import notice, plural, summary_text, tr
+from ..i18n import notice, players_summary, plural, summary_text, tr
 from ..matches import video_look
 from ..models import Notice
 from ..session import Item, Session, can_write
@@ -30,6 +30,15 @@ def no_kills_text(result: Result) -> str:
     return "\n\n".join(lines)
 
 
+def result_summary(session: Session) -> str:
+    """A contagem da análise: por jogador no Campeonato, do jogador no modo normal."""
+    kills = [i.kill for i in session.items]
+    clips, completed = session.clip_count("all"), session.result.completed
+    if session.by_player():
+        return players_summary(kills, clips, completed)
+    return summary_text(session.player, kills, clips, completed)
+
+
 class ResultDialog(QDialog):
     """Informa quantas kills o jogador fez e pergunta se é para cortar todas."""
 
@@ -39,8 +48,7 @@ class ResultDialog(QDialog):
         self.setWindowTitle(TITLE)
         kills = [i.kill for i in session.items]
         sure = sum(k.confirmed for k in kills)
-        summary = summary_text(session.player, kills, session.clip_count("all"),
-                               session.result.completed)
+        summary = result_summary(session)
         self.text = plain(f"{summary}\n{tr('result.question')}")
         self.text.setObjectName("question")
         self.text.setWordWrap(True)

@@ -11,7 +11,7 @@ from .cuts import Cut, plan_cuts, plan_player_cuts
 from .export import MatchJob, export, export_matches, export_players
 from .feed import DEFAULT_IGNORED, group_lines, player_kill
 from .frames import iter_crops
-from .i18n import summary_text
+from .i18n import players_summary, summary_text
 from .matches import CLOCK, CODE, MatchArea, find_matches, video_look
 from .media import MediaError, probe
 from .models import Kill, Region
@@ -131,7 +131,10 @@ def _analyze(a: argparse.Namespace) -> int:
                                                     info.duration).values())
     else:
         clips = len(plan_cuts([(k, 8, 4) for k in result.kills], info.duration, True))
-    print(summary(a.name or ", ".join(names), result.kills, clips, result.completed))
+    if players:
+        print(players_summary(result.kills, clips, result.completed, "pt"))
+    else:
+        print(summary(a.name, result.kills, clips, result.completed))
     for k in result.kills:
         print(f"  {_clock(k.time)}  {k.killer} -> {k.target}{'' if k.confirmed else '  (duvidosa)'}")
     return 0
@@ -157,8 +160,10 @@ def _export(a: argparse.Namespace) -> int:
     every = players_for(result.kills)
     count = (sum(len(c) for c in every.values()) if every is not None
              else len(cuts_for(result.kills)))
-    label = ", ".join(options.names) if options.players else player
-    print(summary(label, result.kills, count, result.completed))
+    if options.players:
+        print(players_summary(result.kills, count, result.completed, "pt"))
+    else:
+        print(summary(player, result.kills, count, result.completed))
     if a.yes == "all":
         kills = result.kills
     elif a.yes == "confirmed":

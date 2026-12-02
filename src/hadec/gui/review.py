@@ -8,8 +8,8 @@ from PySide6.QtCore import QSignalBlocker, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QIcon
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
-from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel,
-                               QPushButton, QSlider, QSplitter, QTableWidget,
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView,
+                               QInputDialog, QLabel, QPushButton, QSlider, QSplitter, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..cuts import Cut
@@ -20,7 +20,7 @@ from . import style
 from .widgets import TimeSpin, card, clock, fit, seconds_spin
 from .worker import Jobs
 
-CUT, TIME, WHO, SURE, BEFORE, AFTER, REAL = range(7)
+CUT, TIME, WHO, SURE, BEFORE, AFTER, REAL, PLAYER = range(8)  # Jogador aparece após Horário
 
 
 class JumpSlider(QSlider):
@@ -176,10 +176,10 @@ class ReviewWindow(QDialog):
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint)
         fit(self, 1340, 720)
 
-        self.table = QTableWidget(0, 7)
+        self.table = QTableWidget(0, 8)
         self.table.setHorizontalHeaderLabels([
             tr("review.cut"), tr("review.time"), tr("review.who"), tr("review.sure"),
-            tr("review.before"), tr("review.after"), tr("review.real")])
+            tr("review.before"), tr("review.after"), tr("review.real"), tr("review.player")])
         self.table.setAccessibleName(tr("review.title"))
         self.table.verticalHeader().setVisible(False)
         self.table.verticalHeader().setDefaultSectionSize(34)
@@ -191,6 +191,8 @@ class ReviewWindow(QDialog):
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(WHO, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeaderItem(REAL).setToolTip(tr("review.real_hint"))
+        header.moveSection(PLAYER, TIME + 1)
+        self.table.setColumnHidden(PLAYER, not session.by_player())
 
         self.player = player or Player()
         self.notice = QLabel(tr("review.no_play"))
@@ -285,6 +287,7 @@ class ReviewWindow(QDialog):
             who = f"{k.killer} → {k.target}"
             sure = tr("review.confirmed" if k.confirmed else "review.doubtful", score=f"{k.score:.0f}")
         self.table.setItem(row, TIME, QTableWidgetItem(clock(k.time)))
+        self.table.setItem(row, PLAYER, QTableWidgetItem(k.player))
         name = QTableWidgetItem(who)
         name.setToolTip(escape(who))
         self.table.setItem(row, WHO, name)
@@ -364,7 +367,17 @@ class ReviewWindow(QDialog):
     # --- botões ---
 
     def _add(self) -> None:
-        self._fill(self.session.add_manual(self.player.position()))
+        at, who = self.player.position(), None
+        if self.session.by_player():
+            who = self.ask_player([p[0] for p in self.session.analyzed.players])
+            if who is None:
+                return
+        self._fill(self.session.add_manual(at, who))
+
+    def ask_player(self, names: list[str]) -> str | None:
+        name, ok = QInputDialog.getItem(self, tr("review.title"), tr("review.which_player"),
+                                        names, 0, False)
+        return name if ok and name else None
 
     def _remove(self) -> None:
         item = self._current()

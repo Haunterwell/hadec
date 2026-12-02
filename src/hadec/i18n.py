@@ -60,6 +60,7 @@ _BOTH = {
     "summary": ("{player} fez {kills}: {confirmed} e {doubtful} ({clips}).",
                 "{player} got {kills}: {confirmed} and {doubtful} ({clips})."),
     "summary.partial": ("Contagem parcial.", "Partial count."),
+    "summary.players": ("{list} ({clips}).", "{list} ({clips})."),
     # marcar área
     "common.cancel": ("Cancelar", "Cancel"),
     "region.time": ("Instante", "Moment"),
@@ -191,6 +192,8 @@ _BOTH = {
     "main.analysis_files": ("Análises do HADEC", "HADEC analyses"),
     "main.find_video": ("A VOD desta análise não foi encontrada. Escolha onde ela está",
                         "The VOD of this analysis was not found. Choose where it is"),
+    "review.player": ("Jogador", "Player"),
+    "review.which_player": ("De qual jogador é a kill?", "Whose kill is it?"),
     "review.title": ("Escolher kills", "Choose kills"),
     "review.cut": ("Cortar", "Cut"),
     "review.time": ("Horário", "Time"),
@@ -300,6 +303,21 @@ def notice(n: Notice) -> str:
         return tr(f"error.{n.code}", **n.params) if n.params else tr(f"error.{n.code}").format()
     except (KeyError, IndexError, ValueError):
         return n.message
+
+
+def players_summary(kills: list[Kill], clips: int, completed: bool,
+                    language: str | None = None) -> str:
+    """Campeonato: kills de cada jogador, de quem fez mais para quem fez menos."""
+    counts: dict[str, int] = {}
+    for k in kills:
+        who = k.player or k.killer
+        counts[who] = counts.get(who, 0) + 1
+    order = sorted(counts.items(), key=lambda x: (-x[1], x[0].casefold()))
+    parts = [f"{who} {plural(n, 'kill', language) if i == 0 else n}"
+             for i, (who, n) in enumerate(order)]
+    text = tr("summary.players", language, list=", ".join(parts),
+              clips=plural(clips, "clip", language))
+    return text if completed else f"{text} {tr('summary.partial', language)}"
 
 
 def summary_text(player: str, kills: list[Kill], clips: int, completed: bool,

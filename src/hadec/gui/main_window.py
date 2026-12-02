@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFrame, QHBox
 
 from .. import settings as store
 from ..analyze import Options, Result, analyze
-from ..i18n import notice, plural, summary_text, tr
+from ..i18n import notice, plural, tr
 from ..media import MediaError, probe
 from ..matches import MatchArea
 from ..models import Notice, Region, VideoInfo
@@ -24,7 +24,7 @@ from . import dialogs
 from .dialogs import TITLE
 from .language import apply_language
 from .preview import PreviewPanel
-from .result_dialog import ExportDialog, ResultDialog, no_kills_text
+from .result_dialog import ExportDialog, ResultDialog, no_kills_text, result_summary
 from .review import ReviewWindow
 from .settings_dialog import SettingsDialog
 from .widgets import (CalmCombo, CalmSpin, Switch, TimeSpin, card, choose, clock, combo,
@@ -365,8 +365,7 @@ class MainWindow(QMainWindow):
         self.result_label.setVisible(has_result)
         self.result_button.setVisible(has_result)
         if has_result:
-            self.result_label.setText(summary_text(
-                s.player, [i.kill for i in s.items], s.clip_count("all"), s.result.completed))
+            self.result_label.setText(result_summary(s))
 
     def _show_championship(self) -> None:
         """Campeonato troca o nickname pela lista e desliga Juntar kills próximas."""

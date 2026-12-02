@@ -104,3 +104,21 @@ def test_no_unused_texts():
     unused = [k for k in i18n.TEXTS["pt"]
               if k not in used and not k.startswith(("error.", "problem."))]
     assert not unused, unused
+
+
+def pkill(player, ok=True):
+    return Kill(1.0, player, "PEDRA", ok, 2, 100, player)
+
+
+def test_players_summary():
+    kills = [pkill("MUSO")] * 4 + [pkill("ALECRIM")] * 7 + [pkill("PAPAIA")]
+    assert i18n.players_summary(kills, 9, True, "pt") == (
+        "ALECRIM 7 kills, MUSO 4, PAPAIA 1 (9 clipes).")
+    assert i18n.players_summary(kills, 9, True, "en") == (
+        "ALECRIM 7 kills, MUSO 4, PAPAIA 1 (9 clips).")
+
+
+def test_players_summary_ties_and_partial():
+    kills = [pkill("MUSO"), pkill("ALECRIM")]
+    assert i18n.players_summary(kills, 1, False, "pt") == (
+        "ALECRIM 1 kill, MUSO 1 (1 clipe). Contagem parcial.")

@@ -196,6 +196,7 @@ def test_cli_jogador(tmp_path, capsys):
     _, options, result = load_project(project)
     assert options.players == [["ALECRIM", "ALECR1M"], ["MUSO"]]
     assert [k.player for k in result.kills] == ["ALECRIM"]
+    assert "ALECRIM 1 kill (1 clipe)." in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("args", [
@@ -209,7 +210,7 @@ def test_cli_jogador_errors(args):
     assert e.value.code == 2
 
 
-def test_export_by_player(sample_video, tmp_path):
+def test_export_by_player(sample_video, tmp_path, capsys):
     video, path, out = sample_video(), tmp_path / "p.json", tmp_path / "saida"
     out.mkdir()
     options = Options(["ALECRIM", "MUSO"], Region(0, 0, 1, 1), 0, 30, 2, 80, [],
@@ -222,3 +223,4 @@ def test_export_by_player(sample_video, tmp_path):
                  "--after", "1"]) == 0
     assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*.mp4")) == [
         "ALECRIM/ALECRIM_01_00h00m05s_2kills.mp4", "MUSO/MUSO_01_00h00m08s_PEDRA.mp4"]
+    assert "ALECRIM 2 kills, MUSO 1 (2 clipes)." in capsys.readouterr().out

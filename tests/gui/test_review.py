@@ -283,3 +283,47 @@ def test_moved_video_give_up(window, session, tmp_path, monkeypatch):
     window.review()
     window.ask_video = lambda: tmp_path / "movida.mp4"
     assert window.ensure_video()
+
+
+
+@pytest.fixture
+def by_player(session):
+    session.championship, session.players = True, [["ALECRIM"], ["MUSO"]]
+    session.set_result(Result([Kill(5.0, "ALECRIM", "PEDRA", True, 5, 97.0, "ALECRIM"),
+                               Kill(15.0, "MUSO", "PEDRA", True, 5, 97.0, "MUSO")],
+                              True, [], []))
+    return session
+
+
+def test_review_player_column(make, by_player):
+    w = make(by_player)
+    header = w.table.horizontalHeader()
+    assert not w.table.isColumnHidden(module.PLAYER)
+    assert header.logicalIndex(2) == module.PLAYER
+    assert w.table.horizontalHeaderItem(module.PLAYER).text() == "Jogador"
+    assert [cell(w, r, module.PLAYER) for r in range(2)] == ["ALECRIM", "MUSO"]
+
+
+def test_review_add_asks_player(make, by_player):
+    w = make(by_player)
+    asked = []
+    w.ask_player = lambda names: asked.append(names) or "MUSO"
+    w.player.at = 10.0
+    w.add_button.click()
+    assert asked == [["ALECRIM", "MUSO"]]
+    assert [(i.kill.time, i.kill.player) for i in by_player.items] == [
+        (5.0, "ALECRIM"), (10.0, "MUSO"), (15.0, "MUSO")]
+    assert cell(w, 1, module.PLAYER) == "MUSO"
+    w.ask_player = lambda names: None
+    w.player.at = 12.0
+    w.add_button.click()
+    assert len(by_player.items) == 3 and w.table.rowCount() == 3
+
+
+def test_review_normal_has_no_player_column(make, session):
+    w = make()
+    assert w.table.isColumnHidden(module.PLAYER)
+    w.ask_player = lambda names: pytest.fail("não deve perguntar")
+    w.player.at = 10.0
+    w.add_button.click()
+    assert len(session.items) == 4

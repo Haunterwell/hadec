@@ -392,3 +392,20 @@ def test_export_dialog_uses_players(qtbot, session):
         "ALECRIM": [5.0], "MUSO": [9.0]}
     assert folder == session.settings.output and clips and not joined
     assert d.folder_button.isEnabled()
+
+
+
+@pytest.fixture
+def by_player(session):
+    session.championship, session.players = True, [["ALECRIM"], ["MUSO"]]
+    session.set_result(Result([Kill(5.0, "ALECRIM", "PEDRA", True, 5, 100.0, "ALECRIM"),
+                               Kill(9.0, "ALECRIM", "PEDRA", True, 5, 100.0, "ALECRIM"),
+                               Kill(40.0, "MUSO", "PEDRA", False, 5, 100.0, "MUSO")],
+                              True, [], []))
+    return session
+
+
+def test_result_dialog_counts_players(qtbot, by_player):
+    d = result_dialog(qtbot, by_player)
+    assert "ALECRIM 2 kills, MUSO 1 (2 clipes)." in d.text.text()
+    assert d.all_button.text() == "Cortar todas (3)"
