@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QPlainTextEdit
                                QProgressBar, QPushButton, QVBoxLayout)
 
 from ..analyze import Result
-from ..export import ExportReport, export, export_matches
+from ..export import ExportReport, export, export_matches, export_players
 from ..i18n import notice, plural, summary_text, tr
 from ..matches import video_look
 from ..models import Notice
@@ -85,10 +85,12 @@ class ResultDialog(QDialog):
 class ExportDialog(QDialog):
     def __init__(self, session: Session, items: list[Item], parent=None,
                  export: Callable = export, export_matches: Callable = export_matches,
-                 look: Callable | None = None, reader: Callable | None = None):
+                 look: Callable | None = None, reader: Callable | None = None,
+                 export_players: Callable = export_players):
         super().__init__(parent)
         self._session, self._items, self._export = session, items, export
         self._export_matches, self._look, self._reader = export_matches, look, reader
+        self._export_players = export_players
         self._jobs = Jobs(self)
         self._worker: Worker | None = None
         self._cancelled = self._closing = False
@@ -142,6 +144,10 @@ class ExportDialog(QDialog):
             return True
         settings, info, player, folder = s.settings, s.video, s.player, self._folder
         cuts, job, matches = s.cuts(self._items), self._export, self._export_matches
+        players = s.player_cuts(self._items) if s.by_player() else None
+        by_player, count = self._export_players, len(cuts)
+        if players is not None:
+            count = sum(len(c) for c in players.values())
         clips, joined = settings.mode in ("clips", "both"), settings.mode in ("joined", "both")
         area = s.match_area if s.split else None
         items, margin = list(self._items), (s.before, s.after)
@@ -157,15 +163,19 @@ class ExportDialog(QDialog):
                     return matches(info, jobs, player, folder, clips, joined,
                                    settings.whole_match, margin, progress, cancelled,
                                    settings.pattern, settings.language)
-            report = job(info, cuts, player, folder, clips, joined, progress, cancelled,
-                         settings.pattern)
+            if players is not None:
+                report = by_player(info, players, folder, clips, joined, progress, cancelled,
+                                   settings.pattern)
+            else:
+                report = job(info, cuts, player, folder, clips, joined, progress, cancelled,
+                             settings.pattern)
             if area is not None:
                 report.warnings.insert(0, Notice(
                     "no_matches", "Não achei o relógio; os clipes ficaram direto na pasta."))
             return report
 
         self.text.setText(tr("export.splitting") if area is not None else
-                          tr("export.running", clips=plural(len(cuts), "clip"), folder=str(folder)))
+                          tr("export.running", clips=plural(count, "clip"), folder=str(folder)))
         self.progress.setValue(0)
         self._worker = self._jobs.start(work, self._done, self._failed,
                                         lambda p: self.progress.setValue(round(p * 1000)))

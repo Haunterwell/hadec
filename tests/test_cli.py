@@ -187,3 +187,38 @@ def test_whole_match_needs_split(project, capsys):
     path, out = project([kill(5.0)])
     with pytest.raises(SystemExit):
         main(["export", str(path), "--out", str(out), "--yes", "all", "--partida-inteira"])
+
+
+def test_cli_jogador(tmp_path, capsys):
+    video, project = feed_video(tmp_path / "v.mp4"), tmp_path / "p.json"
+    assert main(["analyze", str(video), "--jogador", "ALECRIM,ALECR1M", "--jogador", "MUSO",
+                 "--region", "0,0.15,0.3,0.2", "--project", str(project)]) == 0
+    _, options, result = load_project(project)
+    assert options.players == [["ALECRIM", "ALECR1M"], ["MUSO"]]
+    assert [k.player for k in result.kills] == ["ALECRIM"]
+
+
+@pytest.mark.parametrize("args", [
+    ["--name", "ALECRIM", "--jogador", "MUSO"],
+    [],
+    ["--jogador", "ALECRIM", "--jogador", "alecrim"],
+])
+def test_cli_jogador_errors(args):
+    with pytest.raises(SystemExit) as e:
+        main(["analyze", "x.mp4", "--region", "0,0,1,1", "--project", "p.json", *args])
+    assert e.value.code == 2
+
+
+def test_export_by_player(sample_video, tmp_path):
+    video, path, out = sample_video(), tmp_path / "p.json", tmp_path / "saida"
+    out.mkdir()
+    options = Options(["ALECRIM", "MUSO"], Region(0, 0, 1, 1), 0, 30, 2, 80, [],
+                      [["ALECRIM"], ["MUSO"]])
+    kills = [Kill(5.0, "ALECRIM", "PEDRA", True, 5, 100, "ALECRIM"),
+             Kill(20.0, "ALECRIM", "PEDRA", True, 5, 100, "ALECRIM"),
+             Kill(8.0, "MUSO", "PEDRA", True, 5, 100, "MUSO")]
+    save_project(path, probe(video), options, Result(kills, True, [], []))
+    assert main(["export", str(path), "--out", str(out), "--yes", "all", "--before", "2",
+                 "--after", "1"]) == 0
+    assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*.mp4")) == [
+        "ALECRIM/ALECRIM_01_00h00m05s_2kills.mp4", "MUSO/MUSO_01_00h00m08s_PEDRA.mp4"]

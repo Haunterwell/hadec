@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 
 from .cuts import (DEFAULT_PATTERN, Cut, clip_name, free_dir, free_path, joined_name, match_folder,
-                   merge_cuts, whole_name)
+                   merge_cuts, player_folder, whole_name)
 from .matches import Match
 from .media import NO_WINDOW, MediaError, find_tool, keyframe_at_or_before, probe
 from .models import Notice, VideoInfo
@@ -126,6 +126,42 @@ def export(info: VideoInfo, cuts: list[Cut], player: str, folder: Path, clips: b
     return report
 
 
+def export_players(info: VideoInfo, by_player: dict[str, list[Cut]], folder: Path, clips: bool,
+                   joined: bool, progress: Callable[[float], None], cancelled: Callable[[], bool],
+                   pattern: str = DEFAULT_PATTERN) -> ExportReport:
+    """Campeonato: os cortes de cada jogador vão para uma pasta com o nome dele."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        raise MediaError(f"A pasta de saída não existe: {folder}", "no_folder", folder=str(folder))
+    players = [(p, cuts) for p, cuts in by_player.items() if cuts]
+    every = [c for _, cuts in players for c in cuts]
+    if shutil.disk_usage(folder)[2] < _needed_bytes(info, every, clips, joined):
+        raise MediaError("Espaço em disco insuficiente na pasta de saída", "disk_space")
+    report, share = ExportReport(), 1 / max(1, len(players))
+    for n, (player, cuts) in enumerate(players):
+        if cancelled():
+            return report
+        target = folder / player_folder(player)
+        try:
+            target.mkdir(exist_ok=True)
+        except OSError as e:
+            report.failures.append((target.name, _notice(e)))
+            continue
+        got = export(info, cuts, player, target, clips, joined,
+                     lambda p, n=n: progress((n + p) * share), cancelled, pattern)
+        _absorb(report, got)
+        progress((n + 1) * share)
+    if not players:
+        progress(1.0)
+    return report
+
+
+def _absorb(report: ExportReport, got: ExportReport) -> None:
+    report.files += got.files
+    report.failures += got.failures
+    report.warnings += [w for w in got.warnings if w not in report.warnings]
+
+
 def _notice(e: Exception) -> Notice:
     return e.notice() if isinstance(e, MediaError) else Notice("internal", str(e), {"detail": str(e)})
 
@@ -176,7 +212,7 @@ def export_matches(info: VideoInfo, jobs: list[MatchJob], player: str, folder: P
     if not folder.is_dir():
         raise MediaError(f"A pasta de saída não existe: {folder}", "no_folder", folder=str(folder))
     spans = [_whole_span(info, j.match, margin) for j in jobs]
-    needed = sum(_needed_bytes(info, j.cuts, clips, joined) for j in jobs)
+    needed = sum(_needed_bytes(info, _job_cuts(j), clips, joined) for j in jobs)
     if whole:
         rate = info.path.stat().st_size / max(info.duration, 0.001)
         needed += rate * sum(e - s + 3 for s, e in spans) * 1.1
@@ -198,11 +234,14 @@ def export_matches(info: VideoInfo, jobs: list[MatchJob], player: str, folder: P
         units = (1 if clips or joined else 0) + (1 if whole else 0)
         part = share / max(1, units)
         if clips or joined:
-            got = export(info, job.cuts, player, target, clips, joined,
-                         lambda p, n=n: progress(n * share + p * part), cancelled, pattern)
-            report.files += got.files
-            report.failures += got.failures
-            report.warnings += [w for w in got.warnings if w not in report.warnings]
+            step = (lambda p, n=n: progress(n * share + p * part))
+            if job.players is not None:
+                got = export_players(info, job.players, target, clips, joined, step, cancelled,
+                                     pattern)
+            else:
+                got = export(info, job.cuts, player, target, clips, joined, step, cancelled,
+                             pattern)
+            _absorb(report, got)
         if whole and not cancelled():
             title = whole_name(number, language)
             try:
@@ -213,6 +252,12 @@ def export_matches(info: VideoInfo, jobs: list[MatchJob], player: str, folder: P
     if not jobs:
         progress(1.0)
     return report
+
+
+def _job_cuts(job: MatchJob) -> list[Cut]:
+    if job.players is None:
+        return job.cuts
+    return [c for cuts in job.players.values() for c in cuts]
 
 
 def _whole_span(info: VideoInfo, match: Match, margin: tuple[float, float]) -> tuple[float, float]:

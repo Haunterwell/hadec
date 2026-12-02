@@ -7,8 +7,8 @@ import threading
 from pathlib import Path
 
 from .analyze import Options, Result, analyze
-from .cuts import plan_cuts
-from .export import MatchJob, export, export_matches
+from .cuts import Cut, plan_cuts, plan_player_cuts
+from .export import MatchJob, export, export_matches, export_players
 from .feed import DEFAULT_IGNORED, group_lines, player_kill
 from .frames import iter_crops
 from .i18n import summary_text
@@ -17,6 +17,7 @@ from .media import MediaError, probe
 from .models import Kill, Region
 from .names import DEFAULT_TOLERANCE
 from .project import check_target, load_project, save_project
+from .session import parse_players, repeated_players
 
 
 def summary(player: str, kills: list[Kill], clips: int, completed: bool) -> str:
@@ -32,6 +33,18 @@ def _check_export(p: argparse.ArgumentParser, a: argparse.Namespace) -> None:
         p.error("--partidas precisa de --area-partida")
     if a.partida_inteira and not a.partidas:
         p.error("--partida-inteira precisa de --partidas")
+
+
+def _check_analyze(p: argparse.ArgumentParser, a: argparse.Namespace) -> None:
+    if not a.jogador:
+        return
+    if a.alias:
+        p.error("--alias não vale com --jogador; ponha os outros nomes depois de vírgula")
+    a.players = [g for text in a.jogador for g in parse_players(text)]
+    if len(a.players) != len(a.jogador):
+        p.error("--jogador precisa de pelo menos um nome")
+    if repeated_players(a.players):
+        p.error("há jogadores repetidos em --jogador")
 
 
 def _region(text: str) -> Region:
@@ -91,8 +104,10 @@ def _analyze(a: argparse.Namespace) -> int:
 
     info = probe(a.video)
     check_target(a.project, a.video)
-    options = Options([a.name, *a.alias], a.region, a.start, min(a.end or info.duration, info.duration),
-                      a.fps, a.tolerance, DEFAULT_IGNORED + a.ignore)
+    players = a.players if a.jogador else []
+    names = [g[0] for g in players] if players else [a.name, *a.alias]
+    options = Options(names, a.region, a.start, min(a.end or info.duration, info.duration),
+                      a.fps, a.tolerance, DEFAULT_IGNORED + a.ignore, players)
     if not 0 <= options.start < options.end:
         raise MediaError("O trecho a analisar é inválido")
     def progress(p: float) -> None:
@@ -111,8 +126,12 @@ def _analyze(a: argparse.Namespace) -> int:
     if not result.kills:
         _no_kills(result)
         return 0
-    clips = len(plan_cuts([(k, 8, 4) for k in result.kills], info.duration, True))
-    print(summary(a.name, result.kills, clips, result.completed))
+    if players:
+        clips = sum(len(c) for c in plan_player_cuts([(k, 8, 4) for k in result.kills],
+                                                    info.duration).values())
+    else:
+        clips = len(plan_cuts([(k, 8, 4) for k in result.kills], info.duration, True))
+    print(summary(a.name or ", ".join(names), result.kills, clips, result.completed))
     for k in result.kills:
         print(f"  {_clock(k.time)}  {k.killer} -> {k.target}{'' if k.confirmed else '  (duvidosa)'}")
     return 0
@@ -127,10 +146,19 @@ def _export(a: argparse.Namespace) -> int:
         _no_kills(result)
         return 0
 
-    def cuts_for(kills: list[Kill]):
+    def cuts_for(kills: list[Kill]) -> list[Cut]:
         return plan_cuts([(k, a.before, a.after) for k in kills], info.duration, not a.no_merge)
 
-    print(summary(player, result.kills, len(cuts_for(result.kills)), result.completed))
+    def players_for(kills: list[Kill]) -> dict[str, list[Cut]] | None:
+        if not options.players:
+            return None
+        return plan_player_cuts([(k, a.before, a.after) for k in kills], info.duration)
+
+    every = players_for(result.kills)
+    count = (sum(len(c) for c in every.values()) if every is not None
+             else len(cuts_for(result.kills)))
+    label = ", ".join(options.names) if options.players else player
+    print(summary(label, result.kills, count, result.completed))
     if a.yes == "all":
         kills = result.kills
     elif a.yes == "confirmed":
@@ -141,10 +169,13 @@ def _export(a: argparse.Namespace) -> int:
         print("Nada foi cortado.")
         return 0
     clips, joined = a.mode in ("clips", "both"), a.mode in ("joined", "both")
-    jobs = _match_jobs(a, info, kills, cuts_for) if a.partidas else []
+    jobs = _match_jobs(a, info, kills, cuts_for, players_for) if a.partidas else []
     if jobs:
         report = export_matches(info, jobs, player, a.out, clips, joined, a.partida_inteira,
                                 (a.before, a.after), lambda p: None, lambda: False)
+    elif options.players:
+        report = export_players(info, players_for(kills), a.out, clips, joined, lambda p: None,
+                                lambda: False)
     else:
         report = export(info, cuts_for(kills), player, a.out, clips, joined, lambda p: None,
                         lambda: False)
@@ -163,13 +194,18 @@ def _match_reader():
     return Reader()
 
 
-def _match_jobs(a: argparse.Namespace, info, kills: list[Kill], cuts_for) -> list[MatchJob]:
+def _match_jobs(a: argparse.Namespace, info, kills: list[Kill], cuts_for,
+                players_for) -> list[MatchJob]:
     area = MatchArea(CLOCK if a.partidas == "relogio" else CODE, a.area_partida)
     look = video_look(info, area, _match_reader())
     matches = find_matches([k.time for k in kills], look, area.kind, info.duration)
     if not matches:
         print("Aviso: Não achei o relógio; os clipes ficaram direto na pasta.", file=sys.stderr)
-    return [MatchJob(m, cuts_for([kills[i] for i in m.members])) for m in matches]
+    jobs = []
+    for m in matches:
+        members = [kills[i] for i in m.members]
+        jobs.append(MatchJob(m, cuts_for(members), players_for(members)))
+    return jobs
 
 
 def _test_frame(a: argparse.Namespace) -> int:
@@ -192,9 +228,10 @@ def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="hadec", description="HADEC - Deadlock vod cut")
     sub = p.add_subparsers(required=True)
 
-    def common(q: argparse.ArgumentParser) -> None:
+    def common(q: argparse.ArgumentParser, player: bool = True) -> None:
         q.add_argument("video", type=Path)
-        q.add_argument("--name", required=True)
+        if player:
+            q.add_argument("--name", required=True)
         q.add_argument("--region", type=_region, required=True)
         q.add_argument("--tolerance", type=float, default=DEFAULT_TOLERANCE)
 
@@ -204,7 +241,11 @@ def _parser() -> argparse.ArgumentParser:
     q.set_defaults(run=_test_frame)
 
     q = sub.add_parser("analyze")
-    common(q)
+    common(q, player=False)
+    who = q.add_mutually_exclusive_group(required=True)
+    who.add_argument("--name")
+    who.add_argument("--jogador", action="append", metavar="NOME[,OUTRO]",
+                     help="Campeonato: um jogador por opção, repetível")
     q.add_argument("--project", type=Path, required=True)
     q.add_argument("--alias", action="append", default=[])
     q.add_argument("--ignore", action="append", default=[])
@@ -212,7 +253,7 @@ def _parser() -> argparse.ArgumentParser:
     q.add_argument("--end", type=float)
     q.add_argument("--fps", type=_positive, default=2.0)
     q.add_argument("--ocr", choices=["cpu", "gpu"], default="cpu")
-    q.set_defaults(run=_analyze)
+    q.set_defaults(run=_analyze, check=_check_analyze)
 
     q = sub.add_parser("export")
     q.add_argument("project", type=Path)

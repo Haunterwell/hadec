@@ -59,6 +59,13 @@ def parse_players(text: str) -> list[list[str]]:
     return found
 
 
+def repeated_players(found: list[list[str]]) -> bool:
+    """O mesmo nome em dois jogadores, ou dois jogadores que dariam a mesma pasta."""
+    names = [_plain(n) for p in found for n in p]
+    folders = [player_folder(p[0]).casefold() for p in found]
+    return len(set(names)) < len(names) or len(set(folders)) < len(folders)
+
+
 def players_text(found: list[list[str]]) -> str:
     return "\n".join(", ".join(names) for names in found)
 
@@ -135,7 +142,7 @@ class Session:
         if self.championship:
             if not self.players:
                 found.append("no_players")
-            elif self._repeated_players():
+            elif repeated_players(self.players):
                 found.append("duplicate_player")
         elif not self.nickname.strip():
             found.append("no_nickname")
@@ -149,11 +156,6 @@ class Session:
         elif not self._can_write(output, quick):
             found.append("output_not_writable")
         return found
-
-    def _repeated_players(self) -> bool:
-        names = [_plain(n) for p in self.players for n in p]
-        folders = [player_folder(p[0]).casefold() for p in self.players]
-        return len(set(names)) < len(names) or len(set(folders)) < len(folders)
 
     def _can_write(self, output: Path, quick: bool) -> bool:
         if not (quick and self._writable and self._writable[0] == output):

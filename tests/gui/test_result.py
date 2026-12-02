@@ -368,3 +368,27 @@ def test_cancel_while_splitting_writes_nothing(qtbot, session):
     hold.set()
     qtbot.waitUntil(lambda: not d.running(), timeout=15000)
     assert not matches.calls and not plain.calls
+
+
+def test_export_dialog_uses_players(qtbot, session):
+    session.championship, session.players = True, [["ALECRIM"], ["MUSO"]]
+    session.set_result(Result([Kill(5.0, "ALECRIM", "PEDRA", True, 5, 100.0, "ALECRIM"),
+                               Kill(9.0, "MUSO", "PEDRA", True, 5, 100.0, "MUSO")], True, [], []))
+    calls = []
+
+    def players(info, by_player, folder, clips, joined, progress, cancelled, pattern):
+        calls.append((by_player, Path(folder), clips, joined))
+        progress(1.0)
+        return ExportReport()
+
+    d = ExportDialog(session, session.items, export=Fake(), export_players=players)
+    qtbot.addWidget(d)
+    d.choose_folder = lambda: None
+    d.show()
+    d.start()
+    qtbot.waitUntil(lambda: not d.running(), timeout=5000)
+    (by, folder, clips, joined), = calls
+    assert {p: [c.kills[0].time for c in cs] for p, cs in by.items()} == {
+        "ALECRIM": [5.0], "MUSO": [9.0]}
+    assert folder == session.settings.output and clips and not joined
+    assert d.folder_button.isEnabled()

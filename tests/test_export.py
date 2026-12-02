@@ -7,7 +7,7 @@ from hadec import export as mod
 from hadec.cuts import Cut
 from datetime import date
 
-from hadec.export import MatchJob, export, export_matches, real_start
+from hadec.export import MatchJob, export, export_matches, export_players, real_start
 from hadec.matches import Match
 from hadec.media import MediaError, ffprobe_json, find_tool, probe
 from hadec.models import Kill
@@ -213,3 +213,83 @@ def test_export_matches_cancel_stops_before_next_match(sample_video, tmp_path):
                    day=date(2026, 12, 2))
     assert (tmp_path / "Partida 1 - 02-12-2026").is_dir()
     assert not (tmp_path / "Partida 2 - 02-12-2026").exists()
+
+
+# --- Campeonato: uma pasta por jogador ---
+
+def pkill(t, player):
+    return Kill(float(t), player, "PEDRA", True, 3, 100.0, player)
+
+
+def by_player():
+    return {"ALECRIM": [Cut(2, 6, (pkill(4, "ALECRIM"),))],
+            "MUSO": [Cut(10, 14, (pkill(12, "MUSO"),))]}
+
+
+def test_export_players(sample_video, tmp_path):
+    info, seen = probe(sample_video()), []
+    report = export_players(info, by_player(), tmp_path, True, False, seen.append, lambda: False)
+    assert not report.failures
+    assert sorted(p.relative_to(tmp_path).as_posix() for p in report.files) == [
+        "ALECRIM/ALECRIM_01_00h00m04s_PEDRA.mp4", "MUSO/MUSO_01_00h00m12s_PEDRA.mp4"]
+    assert seen == sorted(seen) and seen[-1] == 1.0
+
+
+def test_joined_per_player(sample_video, tmp_path):
+    report = export_players(probe(sample_video()), by_player(), tmp_path, False, True,
+                            lambda p: None, lambda: False)
+    assert sorted(p.relative_to(tmp_path).as_posix() for p in report.files) == [
+        "ALECRIM/ALECRIM_todas.mp4", "MUSO/MUSO_todas.mp4"]
+
+
+def test_existing_player_folder_is_reused(sample_video, tmp_path):
+    (tmp_path / "ALECRIM").mkdir()
+    (tmp_path / "ALECRIM" / "ALECRIM_01_00h00m04s_PEDRA.mp4").write_bytes(b"antigo")
+    export_players(probe(sample_video()), {"ALECRIM": by_player()["ALECRIM"]}, tmp_path, True,
+                   False, lambda p: None, lambda: False)
+    assert (tmp_path / "ALECRIM" / "ALECRIM_01_00h00m04s_PEDRA.mp4").read_bytes() == b"antigo"
+    assert len(list((tmp_path / "ALECRIM").iterdir())) == 2
+
+
+def test_player_without_cuts_gets_no_folder(sample_video, tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    export_players(probe(sample_video()), {"ALECRIM": by_player()["ALECRIM"], "MUSO": []},
+                   out, True, False, lambda p: None, lambda: False)
+    assert [p.name for p in out.iterdir()] == ["ALECRIM"]
+
+
+def test_player_folder_is_safe(sample_video, tmp_path):
+    cuts = {"CON": [Cut(2, 6, (pkill(4, "CON"),))], "A/B": [Cut(10, 14, (pkill(12, "A/B"),))]}
+    report = export_players(probe(sample_video()), cuts, tmp_path, True, False,
+                            lambda p: None, lambda: False)
+    assert not report.failures and len(report.files) == 2
+    assert all(p.parent.parent == tmp_path for p in report.files)
+    assert sorted(p.parent.name for p in report.files) == ["A_B", "CON_"]
+
+
+def test_players_low_disk_space(sample_video, tmp_path, monkeypatch):
+    monkeypatch.setattr(mod.shutil, "disk_usage", lambda p: (0, 0, 10))
+    out = tmp_path / "out"
+    out.mkdir()
+    with pytest.raises(MediaError) as e:
+        export_players(probe(sample_video()), by_player(), out, True, False,
+                       lambda p: None, lambda: False)
+    assert e.value.code == "disk_space" and not list(out.iterdir())
+
+
+def test_players_inside_matches(sample_video, tmp_path):
+    info = probe(sample_video())
+    jobs = [MatchJob(Match(1, 2, 12, (0,)), [], {"ALECRIM": [Cut(4, 8, (pkill(6, "ALECRIM"),))]}),
+            MatchJob(Match(2, 16, 28, (1, 2)), [],
+                     {"ALECRIM": [Cut(18, 22, (pkill(20, "ALECRIM"),))],
+                      "MUSO": [Cut(24, 27, (pkill(25, "MUSO"),))]})]
+    r = export_matches(info, jobs, "ALECRIM", tmp_path, True, False, True, (0, 0),
+                       lambda p: None, lambda: False, day=date(2026, 12, 2))
+    assert not r.failures and r.matches == 2
+    assert sorted(p.relative_to(tmp_path).as_posix() for p in r.files) == [
+        "Partida 1 - 02-12-2026/ALECRIM/ALECRIM_01_00h00m06s_PEDRA.mp4",
+        "Partida 1 - 02-12-2026/Partida 1 - completa.mp4",
+        "Partida 2 - 02-12-2026/ALECRIM/ALECRIM_01_00h00m20s_PEDRA.mp4",
+        "Partida 2 - 02-12-2026/MUSO/MUSO_01_00h00m25s_PEDRA.mp4",
+        "Partida 2 - 02-12-2026/Partida 2 - completa.mp4"]
