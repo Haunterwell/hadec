@@ -3,16 +3,19 @@
 import hashlib
 import json
 import tempfile
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .analyze import Options, Result
 from .checks import BAD, boolean, number, optional, region, text, texts
 from .cuts import MAX_SECONDS, Cut, plan_cuts, safe_name
+from .export import MatchJob
+from .matches import Mark, MatchArea, find_matches
 from .media import MediaError
 from .models import Kill, Region, VideoInfo
 from .project import dump, parse, parse_kill
-from .settings import Profile, Settings, data_folder, write_json
+from .settings import Profile, Settings, data_folder, match_area, write_json
 
 VERSION = 1
 _KIND = "hadec-session"
@@ -40,7 +43,8 @@ def can_write(folder: Path) -> bool:
 def _fields(p: dict) -> Profile:
     return Profile("", text(p["nickname"]), texts(p["aliases"]), number(0, 100)(p["tolerance"]),
                    optional(region)(p["region"]), number(0, MAX_SECONDS)(p["before"]),
-                   number(0, MAX_SECONDS)(p["after"]))
+                   number(0, MAX_SECONDS)(p["after"]), boolean(p.get("split", False)),
+                   optional(match_area)(p.get("match_area")))
 
 
 def _item(i: dict, video: VideoInfo) -> Item:
@@ -58,6 +62,8 @@ class Session:
         self.nickname = ""
         self.aliases: list[str] = []
         self.region: Region | None = None
+        self.split = False
+        self.match_area: MatchArea | None = None
         self.tolerance = settings.tolerance
         self.before = settings.before
         self.after = settings.after
@@ -76,6 +82,7 @@ class Session:
     def apply_profile(self, p: Profile) -> None:
         self.nickname, self.aliases, self.tolerance = p.nickname, list(p.aliases), p.tolerance
         self.region = p.region
+        self.split, self.match_area = p.split, p.match_area
         self.set_seconds(p.before, p.after)
 
     def set_seconds(self, before: float, after: float) -> None:
@@ -87,7 +94,7 @@ class Session:
 
     def to_profile(self, name: str) -> Profile:
         return Profile(name, self.nickname, list(self.aliases), self.tolerance, self.region,
-                       self.before, self.after)
+                       self.before, self.after, self.split, self.match_area)
 
     def video_missing(self) -> bool:
         return self.video is None or not self.video.path.is_file()
@@ -103,6 +110,8 @@ class Session:
             found.append("no_nickname")
         if self.region is None:
             found.append("no_region")
+        if self.split and self.match_area is None:
+            found.append("no_match_area")
         output = self.settings.output
         if output is None or not output.is_dir():
             found.append("no_output")
@@ -164,6 +173,13 @@ class Session:
     def cuts(self, items: list[Item]) -> list[Cut]:
         return plan_cuts([(i.kill, i.before, i.after) for i in items], self.video.duration,
                          self.settings.merge)
+
+    def match_jobs(self, items: list[Item], look: Callable[[float], Mark | None], kind: str,
+                   cancelled: Callable[[], bool]) -> list[MatchJob]:
+        """Separa as kills por partida; os cortes são planejados dentro de cada uma."""
+        matches = find_matches([i.kill.time for i in items], look, kind, self.video.duration,
+                               cancelled)
+        return [MatchJob(m, self.cuts([items[i] for i in m.members])) for m in matches]
 
     def clip_count(self, which: str) -> int:
         return len(self.cuts(self.select(which)))

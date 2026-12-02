@@ -5,6 +5,7 @@ from dataclasses import replace
 import pytest
 
 from hadec.analyze import Result
+from hadec.matches import CLOCK, CODE, MatchArea
 from hadec.media import MediaError, probe
 from hadec.models import Kill, Notice, Region, VideoInfo
 from hadec.session import Session
@@ -180,3 +181,43 @@ def test_new_seconds_reach_untouched_items(session):
     assert [(i.before, i.after) for i in session.items] == [(2.0, 1.0), (5.0, 1.0)]
     session.apply_profile(Profile("P", "N", [], 90.0, None, 6.0, 1.5))
     assert [(i.before, i.after) for i in session.items] == [(2.0, 1.5), (6.0, 1.5)]
+
+
+def test_split_without_area_is_a_problem(session):
+    session.split = True
+    assert "no_match_area" in session.problems()
+    session.match_area = MatchArea(CLOCK, Region(0.4, 0, 0.2, 0.1))
+    assert session.problems() == []
+
+
+def test_profile_carries_split_and_area(session):
+    area = MatchArea(CODE, Region(0.8, 0.9, 0.2, 0.1))
+    p = Profile("P", "NICK", [], 90.0, Region(0, 0, .5, .5), 1.0, 2.0, True, area)
+    session.apply_profile(p)
+    assert (session.split, session.match_area) == (True, area)
+    assert session.to_profile("P") == p
+
+
+def test_match_jobs_never_merge_across_matches(session):
+    session.set_video(replace(session.video, duration=3600.0))
+    session.set_result(Result([kill(1795), kill(1805), kill(2500)], True, [], []))
+
+    def look(t):
+        return int(t) if t <= 1800 else (int(t - 1801) if t >= 1801 else None)
+
+    jobs = session.match_jobs(session.items, look, CLOCK, lambda: False)
+    assert [j.match.number for j in jobs] == [1, 2]
+    assert [[c.kills[0].time for c in j.cuts] for j in jobs] == [[1795.0], [1805.0, 2500.0]]
+
+
+def test_match_jobs_without_matches_is_empty(session):
+    session.set_result(Result([kill(20)], True, [], []))
+    assert session.match_jobs(session.items, lambda t: None, CLOCK, lambda: False) == []
+
+
+def test_saved_analysis_keeps_split_and_area(session, tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "ap"))
+    session.split, session.match_area = True, MatchArea(CLOCK, Region(0.4, 0, 0.2, 0.1))
+    session.set_result(Result([kill(20)], True, [], []))
+    again = Session.open(session.save(), session.settings)
+    assert (again.split, again.match_area) == (True, session.match_area)

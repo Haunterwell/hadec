@@ -12,6 +12,7 @@ from .checks import BAD, boolean, choice, number, optional, region, seconds, tex
 from .cuts import DEFAULT_PATTERN, valid_pattern
 from .feed import ADDED_IGNORED, DEFAULT_IGNORED
 from .media import MediaError
+from .matches import CLOCK, CODE, MatchArea
 from .models import Region
 from .names import DEFAULT_TOLERANCE
 
@@ -30,6 +31,8 @@ class Profile:
     region: Region | None
     before: float
     after: float
+    split: bool = False
+    match_area: MatchArea | None = None
 
 
 @dataclass(frozen=True)
@@ -40,6 +43,7 @@ class Settings:
     after: float = 4.0
     merge: bool = True
     mode: str = "clips"
+    whole_match: bool = False
     fps: float = 2.0
     tolerance: float = DEFAULT_TOLERANCE
     ignored: list[str] = field(default_factory=lambda: list(DEFAULT_IGNORED))
@@ -79,6 +83,10 @@ def write_json(path: Path, data: dict) -> None:
 
 # --- leitura campo a campo: o que for inválido volta ao padrão ---
 
+def match_area(v) -> MatchArea:
+    return MatchArea(choice(CLOCK, CODE)(v["kind"]), region(v["region"]))
+
+
 def _pattern(v):
     if not valid_pattern(text(v)):
         raise ValueError
@@ -92,7 +100,8 @@ def _profile(v) -> Profile:
     if not text(v["name"]).strip():
         raise ValueError
     return Profile(v["name"], text(v["nickname"]), texts(v["aliases"]), _tolerance(v["tolerance"]),
-                   optional(region)(v["region"]), seconds(v["before"]), seconds(v["after"]))
+                   optional(region)(v["region"]), seconds(v["before"]), seconds(v["after"]),
+                   boolean(v.get("split", False)), optional(match_area)(v.get("match_area")))
 
 
 def _folder(v) -> Path:
@@ -108,6 +117,7 @@ _READERS = {
     "fps": number(0.5, 60), "tolerance": _tolerance,
     "ignored": texts, "pattern": _pattern, "language": choice("pt", "en"),
     "last_profile": optional(text), "last": optional(_profile), "ocr": choice("cpu", "gpu"),
+    "whole_match": boolean,
 }
 
 

@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from hadec.feed import DEFAULT_IGNORED
+from hadec.matches import CLOCK, CODE, MatchArea
 from hadec.media import MediaError
 from hadec.models import Region
 from hadec.settings import (Profile, Settings, export_profiles, import_profiles, load, save,
@@ -140,3 +141,37 @@ def test_settings_saved_with_the_old_decoding_choice(tmp_path):
     assert load(p) == (replace(Settings.defaults(), after=9.0), False)
     save(p, load(p)[0])
     assert "decode" not in json.loads(p.read_text(encoding="utf-8"))
+
+
+def test_old_profile_without_match_fields_loads(tmp_path):
+    p = tmp_path / "settings.json"
+    save(p, replace(Settings.defaults(), profiles=[PROFILE]))
+    data = json.loads(p.read_text(encoding="utf-8"))
+    for profile in data["profiles"]:
+        del profile["split"], profile["match_area"]
+    p.write_text(json.dumps(data), encoding="utf-8")
+    s, lost = load(p)
+    assert not lost and s.profiles[0].split is False and s.profiles[0].match_area is None
+
+
+def test_profile_keeps_match_area_round_trip(tmp_path):
+    p = tmp_path / "settings.json"
+    with_area = replace(PROFILE, split=True, match_area=MatchArea(CODE, Region(0.8, 0.9, 0.2, 0.1)))
+    s = replace(Settings.defaults(), profiles=[with_area], last=with_area, whole_match=True)
+    save(p, s)
+    assert load(p) == (s, False)
+
+
+def test_bad_match_area_kind_is_dropped(tmp_path):
+    p = tmp_path / "settings.json"
+    save(p, replace(Settings.defaults(), profiles=[
+        replace(PROFILE, match_area=MatchArea(CLOCK, Region(0.4, 0, 0.2, 0.1)))]))
+    data = json.loads(p.read_text(encoding="utf-8"))
+    data["profiles"][0]["match_area"]["kind"] = "radar"
+    p.write_text(json.dumps(data), encoding="utf-8")
+    s, lost = load(p)
+    assert lost and s.profiles == []
+
+
+def test_whole_match_is_off_by_default():
+    assert Settings.defaults().whole_match is False
