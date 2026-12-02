@@ -1,6 +1,7 @@
 """Separa as kills por partida lendo o relógio (ou o código) da partida."""
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from .models import Region, TextBox
@@ -48,3 +49,133 @@ def same_code(a: str, b: str) -> bool:
 def read_mark(boxes: list[TextBox], kind: str) -> Mark | None:
     text = " ".join(b.text for b in sorted(boxes, key=lambda b: b.x))
     return parse_clock(text) if kind == CLOCK else parse_code(text)
+
+
+_SAME_START = 300.0  # pausas mudam o início estimado; partidas reais ficam bem mais longe
+_STEP = 30.0
+_PRECISION = 1.0
+
+
+@dataclass(frozen=True)
+class Match:
+    number: int
+    start: float
+    end: float
+    members: tuple[int, ...]  # índices na lista de tempos recebida
+
+
+class _Stop(Exception):
+    pass
+
+
+def find_matches(times: list[float], look: Callable[[float], Mark | None], kind: str,
+                 duration: float, cancelled: Callable[[], bool] = lambda: False) -> list[Match]:
+    """Agrupa as kills por partida e acha o início e o fim de cada uma.
+
+    `look(t)` lê a área da partida no instante t. Devolve [] se nada foi lido ou se cancelou.
+    """
+    def read(t: float) -> Mark | None:
+        if cancelled():
+            raise _Stop
+        return look(min(max(0.0, t), duration))
+
+    try:
+        return _find(times, read, kind, duration)
+    except _Stop:
+        return []
+
+
+def _key(kind: str, t: float, mark: Mark) -> Mark | float:
+    """O que identifica a partida: o início estimado (relógio) ou o código."""
+    return t - mark if kind == CLOCK else mark
+
+
+def _same(kind: str, a, b) -> bool:
+    return abs(a - b) <= _SAME_START if kind == CLOCK else same_code(a, b)
+
+
+def _find(times, read, kind, duration) -> list[Match]:
+    order = sorted(range(len(times)), key=lambda i: times[i])
+    keys: dict[int, Mark | float] = {}
+    for i in order:
+        for t in (times[i], times[i] + 1, times[i] - 1):
+            mark = read(t)
+            if isinstance(mark, int if kind == CLOCK else str):
+                keys[i] = _key(kind, t, mark)
+                break
+
+    groups: list[list[int]] = []
+    for i in order:
+        if i in keys:
+            if groups and _same(kind, keys[groups[-1][-1]], keys[i]):
+                groups[-1].append(i)
+            else:
+                groups.append([i])
+    if not groups:
+        return []
+
+    def inside(key) -> Callable[[float], bool]:
+        def check(x: float) -> bool:
+            mark = read(x)
+            if not isinstance(mark, int if kind == CLOCK else str):
+                return False
+            return _same(kind, key, _key(kind, x, mark))
+        return check
+
+    bounds = []
+    left = 0.0
+    for n, group in enumerate(groups):
+        first, last = times[group[0]], times[group[-1]]
+        right = times[groups[n + 1][0]] if n + 1 < len(groups) else duration
+        same_first = inside(keys[group[0]])
+        begin = first
+        if kind == CLOCK:
+            guess = max(left, min(first, keys[group[0]]))
+            if same_first(guess):
+                begin = guess
+        start = _edge(begin, left, same_first)
+        end = _edge(last, right, inside(keys[group[-1]]))
+        bounds.append((start, end))
+        left = end
+
+    members = [list(g) for g in groups]
+    for i in order:
+        if i in keys:
+            continue
+        t = times[i]
+        home = next((n for n, (s, e) in enumerate(bounds) if s <= t <= e), None)
+        if home is None:
+            before = [n for n, (s, _) in enumerate(bounds) if s <= t]
+            home = before[-1] if before else 0
+        members[home].append(i)
+    return [Match(n + 1, s, e, tuple(sorted(members[n], key=lambda i: times[i])))
+            for n, (s, e) in enumerate(bounds)]
+
+
+def _edge(good: float, limit: float, same: Callable[[float], bool]) -> float:
+    """Anda de `good` (dentro da partida) até `limit` e devolve o último instante dentro."""
+    way = 1.0 if limit >= good else -1.0
+
+    def clamp(x: float) -> float:
+        return min(x, limit) if way > 0 else max(x, limit)
+
+    while True:
+        step = clamp(good + way * _STEP)
+        if step == good:
+            return good
+        if same(step):
+            good = step
+            continue
+        again = clamp(step + way * _PRECISION)
+        if again != step and same(again):  # uma leitura ruim não encerra a partida
+            good = again
+            continue
+        bad = step
+        break
+    while abs(bad - good) > _PRECISION:
+        middle = (good + bad) / 2
+        if same(middle):
+            good = middle
+        else:
+            bad = middle
+    return good

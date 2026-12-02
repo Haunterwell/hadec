@@ -1,6 +1,6 @@
 import pytest
 
-from hadec.matches import CLOCK, CODE, parse_clock, parse_code, read_mark, same_code
+from hadec.matches import CLOCK, CODE, find_matches, parse_clock, parse_code, read_mark, same_code
 from hadec.models import TextBox
 
 
@@ -34,3 +34,96 @@ def test_read_mark_joins_boxes_left_to_right():
     assert read_mark(boxes, CLOCK) == 917
     assert read_mark([TextBox("PARTIDA: 1977254", 0, 0, 1, 1, 0.9)], CODE) == "1977254"
     assert read_mark([], CLOCK) is None
+
+
+def fake_clock(*games, pause=None, holes=()):
+    """games: (início, fim) na VOD. pause=(instante, duração) congela o relógio."""
+    def look(t):
+        if int(t) in holes:
+            return None
+        for start, end in games:
+            if start <= t <= end:
+                clock = t - start
+                if pause and t > pause[0]:
+                    clock -= min(t - pause[0], pause[1])
+                return int(clock)
+        return None
+    return look
+
+
+def fake_code(*games, typo_at=None):
+    def look(t):
+        for start, end, code in games:
+            if start <= t <= end:
+                if typo_at is not None and int(t) == typo_at:
+                    return code[:-1] + str((int(code[-1]) + 1) % 10)
+                return code
+        return None
+    return look
+
+
+def test_two_games_two_matches():
+    look = fake_clock((100, 1900), (2200, 4000))
+    m = find_matches([500, 900, 2500, 3900], look, CLOCK, 5000)
+    assert [x.members for x in m] == [(0, 1), (2, 3)]
+    assert [x.number for x in m] == [1, 2]
+    assert abs(m[0].start - 100) <= 1 and abs(m[0].end - 1900) <= 1
+    assert abs(m[1].start - 2200) <= 1 and abs(m[1].end - 4000) <= 1
+
+
+def test_kills_out_of_order_keep_their_indexes():
+    look = fake_clock((100, 1900), (2200, 4000))
+    m = find_matches([2500, 500], look, CLOCK, 5000)
+    assert [x.members for x in m] == [(1,), (0,)]
+
+
+def test_pause_keeps_one_match():
+    look = fake_clock((100, 2500), pause=(1000, 240))
+    m = find_matches([500, 2000], look, CLOCK, 3000)
+    assert len(m) == 1 and abs(m[0].end - 2500) <= 1
+
+
+def test_kill_without_clock_goes_to_containing_match():
+    look = fake_clock((100, 1900), (2200, 4000), holes=[2499, 2500, 2501])
+    m = find_matches([500, 2500, 3000], look, CLOCK, 5000)
+    assert [x.members for x in m] == [(0,), (1, 2)]
+
+
+def test_kill_outside_every_match_goes_to_previous():
+    look = fake_clock((100, 1900), (2200, 4000))
+    m = find_matches([500, 2000, 3000], look, CLOCK, 5000)
+    assert [x.members for x in m] == [(0, 1), (2,)]
+
+
+def test_single_bad_read_does_not_end_match():
+    look = fake_clock((100, 1900), holes=[1800])
+    m = find_matches([500, 1500], look, CLOCK, 3000)
+    assert abs(m[0].end - 1900) <= 1
+
+
+def test_short_lobby_bounds_do_not_overlap():
+    look = fake_clock((0, 1800), (1830, 3600))
+    m = find_matches([1700, 1900], look, CLOCK, 3600)
+    assert len(m) == 2 and m[0].end <= m[1].start
+    assert abs(m[0].end - 1800) <= 1 and abs(m[1].start - 1830) <= 1
+
+
+def test_match_running_until_the_end_of_the_video():
+    m = find_matches([500], fake_clock((100, 9999)), CLOCK, 3000)
+    assert m[0].end == 3000
+
+
+def test_no_clock_anywhere_returns_empty():
+    assert find_matches([10, 20], lambda t: None, CLOCK, 100) == []
+
+
+def test_code_groups_by_code_with_one_wrong_digit():
+    look = fake_code((0, 1000, "1977254"), (1200, 2000, "1980001"), typo_at=500)
+    m = find_matches([300, 500, 1500], look, CODE, 2500)
+    assert [x.members for x in m] == [(0, 1), (2,)]
+    assert abs(m[0].end - 1000) <= 1 and abs(m[1].start - 1200) <= 1
+
+
+def test_cancel_returns_empty():
+    look = fake_clock((100, 1900))
+    assert find_matches([500], look, CLOCK, 3000, cancelled=lambda: True) == []
