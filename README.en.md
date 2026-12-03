@@ -31,7 +31,7 @@ Requires Windows 10 (1903 or newer) or Windows 11, 64-bit, and about 500 MB.
 **Windows warning:** the installer is not digitally signed yet, so SmartScreen may warn you. Before opening it, check that the file is the one on the Releases page:
 
 ```powershell
-Get-FileHash .\HADEC-Setup-0.2.0.exe
+Get-FileHash .\HADEC-Setup-0.2.1.exe
 ```
 
 The result must match the published SHA-256.
