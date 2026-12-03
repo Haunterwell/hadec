@@ -308,7 +308,8 @@ class FakeMatches:
         self.calls = []
 
     def __call__(self, info, jobs, player, folder, clips, joined, whole, margin, progress, cancelled,
-                 pattern, language):
+                 pattern, day=None, language="pt"):  # a mesma assinatura de export_matches
+        assert day is None or not isinstance(day, str)
         self.calls.append((jobs, Path(folder), clips, joined, whole, margin, language))
         progress(1.0)
         return ExportReport([Path("a.mp4")], matches=len(jobs))
@@ -409,3 +410,14 @@ def test_result_dialog_counts_players(qtbot, by_player):
     d = result_dialog(qtbot, by_player)
     assert "ALECRIM 2 kills, MUSO 1 (2 clipes)." in d.text.text()
     assert d.all_button.text() == "Cortar todas (3)"
+
+
+def test_split_export_for_real(qtbot, session):
+    # a exportação de verdade, sem imitação: os nomes das pastas levam a data de hoje
+    from datetime import date
+
+    from hadec.export import export_matches
+    d = run_split(qtbot, session, lambda t: "1977254" if t < 10 else "1980001", export_matches)
+    day = date.today().strftime("%d-%m-%Y")
+    folders = sorted(p.name for p in session.settings.output.iterdir() if p.is_dir())
+    assert folders == [f"Partida 1 - {day}", f"Partida 2 - {day}"], d.details.toPlainText()

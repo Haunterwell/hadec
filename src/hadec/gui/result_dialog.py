@@ -170,7 +170,7 @@ class ExportDialog(QDialog):
                 if jobs:
                     return matches(info, jobs, player, folder, clips, joined,
                                    settings.whole_match, margin, progress, cancelled,
-                                   settings.pattern, settings.language)
+                                   settings.pattern, language=settings.language)
             if players is not None:
                 report = by_player(info, players, folder, clips, joined, progress, cancelled,
                                    settings.pattern)
